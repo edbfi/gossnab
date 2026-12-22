@@ -1004,7 +1004,7 @@ Nothing else is needed here; the Docker repository has its own secrets (15.8). P
 
 ### 15.8 Docker repository
 
-The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. The `nightly` branch has exactly the template's layout. Its image starts and answers on both architectures, and stops cleanly on amd64 **[V]**. Stopping the container on arm64 still has to be checked on a real machine; CI only shows that the service itself stops cleanly there.
+The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. The `nightly` branch has exactly the template's layout. CI builds and tests the image on both architectures. The published amd64 image is then pulled and checked by hand: it starts, answers and stops cleanly **[V]**. A one-off run on GitHub's ARM machines showed the same for arm64 **[V]**. Nothing is built locally for this, and arm64 counts as working when its CI build passes (owner's decision).
 
 **Layout**
 
@@ -1139,7 +1139,7 @@ Synthetic data, with `released_after` at its default.
 
 | | Scope | Done when |
 |---|---|---|
-| **M0** | Project skeleton (15.4), CI (15.6), GitHub setup (15.7), empty service with `/health`, `Link` header, configuration loading and a minimal `/status`; `AGENTS.md` and the structure test (15.3); Docker repository with its `nightly` channel (15.8) | All steps of 15.7 and steps 1 to 8 of 15.8 are done; `ci-ok` is green; the nightly image starts, answers and stops cleanly on amd64 **and arm64**; example 24 passes |
+| **M0** | Project skeleton (15.4), CI (15.6), GitHub setup (15.7), empty service with `/health`, `Link` header, configuration loading and a minimal `/status`; `AGENTS.md` and the structure test (15.3); Docker repository with its `nightly` channel (15.8) | All steps of 15.7 and steps 1 to 8 of 15.8 are done; `ci-ok` is green; the nightly image passes CI on amd64 **and arm64**, and the published amd64 image starts, answers and stops cleanly; example 24 passes |
 | **M1** | Official catalogs: fetching, holds, storage, serving | CPA runs from Gossnab with no difference from the official catalogs |
 | **M2** | Automatic additions, manual models, `/status`, `gossnab check`, `live.yml` | Examples 1 to 7, 13, 15 to 17, 21, 22 and 25 pass, without the reload in example 2; live results match the table in 1.1, allowing for upstream changes; Antigravity checked with a real account |
 | **M3** | CPA reloads and key protection | Example 11 and the reload in example 2 pass; reload confirmed against a real CPA |

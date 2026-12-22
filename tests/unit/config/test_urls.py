@@ -14,6 +14,7 @@ from gossnab.config.urls import check_cpa_url
         "http://100.64.0.1",
         "http://CPA.Home.Arpa",
         "https://cpa.example.org",
+        "https://xn--strae-oqa.de",
     ],
 )
 def test_cfg_5_accepts(url: str) -> None:
@@ -35,7 +36,7 @@ def test_cfg_5_accepts(url: str) -> None:
         "http://cpa/#a",
         "http://cpa:99999",
         "http://[v1.example.lan]",  # aiohttp would look this name up
-        "http://xn--invalid---",
+        "https://a..example.org",
         "http://example.org\\.lan",
         "http://cpa\n.example.org",
     ],

@@ -32,7 +32,7 @@ def check_http_url(url: str) -> SplitResult:
         host = parts.hostname or ""
         if "[" in parts.netloc:
             _ = IPv6Address(host)  # Python also accepts names in brackets
-        _ = host.encode().decode("idna")  # aiohttp fails on a malformed xn-- name
+        _ = host.encode("idna")  # refuses empty and overlong labels, on which aiohttp fails
         usable = parts.scheme in {"http", "https"} and host and "%" not in host and parts.port != 0
     except ValueError:
         # Python's own message quotes the port, which may be part of a misplaced password.
