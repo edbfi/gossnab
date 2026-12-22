@@ -21,6 +21,14 @@ def free_port() -> int:
     return port
 
 
+def kill(process: subprocess.Popen[bytes]) -> bytes:
+    """End the whole process group, as a surviving worker would keep the pipe open."""
+    with suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+    _, log = process.communicate()
+    return log
+
+
 @contextmanager
 def running(config: Path) -> Generator[subprocess.Popen[bytes]]:
     environ = {name: text for name, text in os.environ.items() if not name.startswith("GOSSNAB_")}
@@ -32,9 +40,7 @@ def running(config: Path) -> Generator[subprocess.Popen[bytes]]:
     try:
         yield process
     finally:
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        _ = process.communicate()
+        _ = kill(process)
 
 
 def link_header(process: subprocess.Popen[bytes], port: int) -> str | None:
@@ -48,9 +54,7 @@ def link_header(process: subprocess.Popen[bytes], port: int) -> str | None:
             time.sleep(0.1)
         finally:
             connection.close()
-    process.kill()
-    _, log = process.communicate()
-    raise AssertionError(f"the service did not answer: {log.decode()}")
+    raise AssertionError(f"the service did not answer: {kill(process).decode()}")
 
 
 needs_proc = pytest.mark.skipif(sys.platform != "linux", reason="finds the worker through /proc")
