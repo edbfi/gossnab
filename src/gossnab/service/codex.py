@@ -74,6 +74,8 @@ class CodexModule:
 
     async def step(self, session: Session) -> float:
         """Make one pass if it is possible; return the seconds until the next try."""
+        # Also without a pass: a time that `restore` corrected must reach the file.
+        await self.saver.store(self.evidence)
         client = self._sources.client.snapshot
         npm = self._sources.codex_version
         if client is None or (self.asks_npm and npm.next_check is None):

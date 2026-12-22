@@ -2,12 +2,13 @@
 """Decides which client templates from accounts may be published, and what of them (8.5)."""
 
 import re
-from typing import override
+from typing import Annotated, Literal, override
 from unicodedata import normalize
 from urllib.parse import unquote
 lazy from collections.abc import Collection, Iterable
 
 import msgspec
+from msgspec import Meta, Struct
 
 from gossnab.catalog.client import check_client_catalog
 from gossnab.catalog.strict_json import trim
@@ -18,21 +19,6 @@ type Template = dict[str, object]
 
 # Promotional messages. Codex rejects the whole catalog without these fields (CDX-11).
 ALWAYS_NULL = ("upgrade", "availability_nux")
-# What a template needs besides the above and the fields that CLI-2 requires (CDX-24).
-REQUIRED = frozenset(
-    {
-        "apply_patch_tool_type",
-        "tool_mode",
-        "use_responses_lite",
-        "supports_reasoning_effort_updates",
-        # Codex has no default for these and rejects the whole list without them.
-        "shell_type",
-        "supported_in_api",
-        "support_verbosity",
-        "experimental_supported_tools",
-    }
-)
-NOT_NULL = ("shell_type", "supported_in_api", "support_verbosity", "experimental_supported_tools")
 SHORTEST_IDENTIFIER = 6
 # Unicode's Default_Ignorable_Code_Point: characters that are normally invisible.
 INVISIBLE = re.compile(
@@ -41,6 +27,65 @@ INVISIBLE = re.compile(
     + r"\U0001bca0-\U0001bca3\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
 )
 MISSING = sentinel("MISSING")
+
+
+type Int32 = Annotated[int, Meta(ge=-(2**31), le=2**31 - 1)]
+type Int64 = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
+
+
+class Level(Struct, frozen=True, kw_only=True):
+    effort: str
+    description: str
+
+
+class Truncation(Struct, frozen=True, kw_only=True):
+    mode: Literal["bytes", "tokens"]
+    limit: Int64
+
+
+class ServiceTier(Struct, frozen=True, kw_only=True):
+    id: str
+    name: str
+    description: str
+
+
+class Messages(Struct, frozen=True, kw_only=True):
+    instructions_template: Annotated[str, Meta(pattern=r"\S")]
+
+
+class CodexModel(Struct, frozen=True, kw_only=True):
+    """The fields that Codex decodes into fixed types.
+
+    It rejects the whole list if one model lacks a field without a default here, or has a value
+    that it does not know. The names and values are those of `ModelInfo` in Codex's source.
+    """
+
+    # The promotional messages, see ALWAYS_NULL.
+    upgrade: None
+    availability_nux: None
+    visibility: Literal["list"]
+    shell_type: Literal["unified_exec", "default", "local", "shell_command", "disabled"]
+    supported_in_api: bool
+    priority: Int32
+    support_verbosity: bool
+    truncation_policy: Truncation
+    experimental_supported_tools: list[str]
+    supported_reasoning_levels: list[Level]
+    # Codex could do without these, but CPA relies on them.
+    apply_patch_tool_type: Literal["freeform"] | None
+    tool_mode: str | None
+    use_responses_lite: bool
+    supports_reasoning_effort_updates: bool
+    model_messages: Messages
+    default_verbosity: Literal["low", "medium", "high"] | None = None
+    default_reasoning_summary: Literal["auto", "concise", "detailed", "none"] = "auto"
+    web_search_tool_type: Literal["text", "text_and_image"] = "text"
+    input_modalities: list[Literal["text", "image", "audio"]] = []
+    additional_speed_tiers: list[str] = []
+    service_tiers: list[ServiceTier] = []
+    default_service_tier: str | None = None
+    auto_compact_token_limit: Int64 | None = None
+    effective_context_window_percent: Int64 = 95
 
 
 class Identifiers:
@@ -97,22 +142,12 @@ def filter_template(template: Template, official: Collection[Template]) -> Templ
 
 
 def is_complete(filtered: Template) -> bool:
-    """Return whether everything that CPA and Codex need is left (CDX-24)."""
-    messages, truncation = filtered.get("model_messages"), filtered.get("truncation_policy")
-    levels = filtered.get("supported_reasoning_levels")
-    instructions = messages.get("instructions_template") if is_object(messages) else None
-    return (
-        filtered.keys() >= REQUIRED
-        and all(filtered[name] is not None for name in NOT_NULL)
-        and filtered.get("visibility") == "list"
-        and is_object(truncation)
-        and truncation.keys() >= {"mode", "limit"}
-        and is_list(levels)
-        and all(is_object(level) and "description" in level for level in levels)
-        and isinstance(instructions, str)
-        and trim(instructions) != ""
-        and is_acceptable(filtered)
-    )
+    """Return whether CPA and Codex can read what is left (CDX-24)."""
+    try:
+        _ = msgspec.convert(filtered, CodexModel)
+    except msgspec.ValidationError:
+        return False
+    return is_acceptable(filtered)
 
 
 def agreed_template(

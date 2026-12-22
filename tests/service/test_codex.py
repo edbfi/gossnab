@@ -165,6 +165,25 @@ def test_arc_2_a_fallback_build_is_repeated_when_a_tier_expires(tmp_path: Path) 
     with_accounts(tmp_path, test)
 
 
+def test_cdx_9_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
+    tmp_path: Path,
+) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        world.now += timedelta(days=30)
+        _ = await world.ask()
+        world.now -= timedelta(days=30)
+        cpa.key = "changed"  # from here on, no pass can correct it
+        for _ in range(13):
+            async with world.restart().running():
+                pass
+            _ = await world.check(0)
+            _ = await world.ask(2 * 60)
+        assert NEW not in world.served("codex-plus")
+
+    with_accounts(tmp_path, test)
+
+
 def test_cdx_13_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]

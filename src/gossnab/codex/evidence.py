@@ -69,6 +69,8 @@ class Evidence(Struct, frozen=True, kw_only=True):
     tiers: Mapping[str, Tier]
     # By slug, for every model of a tier.
     models: Mapping[str, Model]
+    # When accounts last returned different templates, by slug (CDX-12).
+    disagreed: Mapping[str, Annotated[datetime, Meta(tz=True)]]
     # Whether the last pass withheld a model because of CDX-16.
     identifier_found: bool
 
@@ -131,42 +133,53 @@ def update_evidence(
             # Never later than now, or a clock that ran ahead would lengthen the 24 hours.
             tiers[section] = Tier(models=kept, completed=min(old.completed, now))
 
+    everyone = all(outcome.answer is not None for outcome in outcomes)
+    silent = {section_for(outcome.plan) for outcome in outcomes if outcome.answer is None}
+    disagreed = {} if previous is None else _recent(previous.disagreed, now)
     models: dict[str, Model] = {}
     revealing: set[str] = set()
-    for slug in sorted({slug for tier in tiers.values() for slug in tier.models}):
+    for slug in sorted(
+        {slug for tier in tiers.values() for slug in tier.models} | disagreed.keys()
+    ):
         given = [t for o in outcomes if o.answer is not None for t in o.answer.get(slug, ())]
         old = None if previous is None else previous.models.get(slug)
-        silent = {section_for(outcome.plan) for outcome in outcomes if outcome.answer is None}
         having = {section for section, tier in tiers.items() if slug in tier.models}
-        # Whoever did not answer may disagree. So what all had agreed on stays while one of its
-        # tiers is incomplete, and a disagreement ends only when everyone answers (CDX-12).
-        if old is not None and silent & (having if old.template is not None else CODEX):
+        agreed = agreed_template(given, official.values())
+        if given and agreed is None:
+            disagreed[slug] = now
+        elif everyone:
+            _ = disagreed.pop(slug, None)
+        if slug in disagreed:
+            model = Model(template=None, max_output_tokens=None)
+        elif old is not None and old.template is not None and (not given or silent & having):
+            # Whoever did not answer may disagree, so what all had agreed on stays (CDX-12).
             model = old
         elif given:
-            model = Model(
-                template=agreed_template(given, official.values()),
-                max_output_tokens=_agreed_limit(given),
-            )
-        elif old is not None:
-            model = old
+            model = Model(template=agreed, max_output_tokens=_agreed_limit(given))
         else:
             continue
         # A kept template is searched again, because there may be new credentials.
         if identifiers.occur_in([slug, given, model.template]):
             revealing.add(slug)
-        else:
+        elif having:
             models[slug] = model
     return Evidence(
         tiers={
             section: Tier(
-                models=tuple(slug for slug in tier.models if slug not in revealing),
+                models=tuple(slug for slug in tier.models if slug in models),
                 completed=tier.completed,
             )
             for section, tier in tiers.items()
         },
         models=models,
+        disagreed={slug: seen for slug, seen in disagreed.items() if slug not in revealing},
         identifier_found=bool(revealing),
     )
+
+
+def _recent(times: Mapping[str, datetime], now: datetime) -> dict[str, datetime]:
+    """Return the times of the last 24 hours, none of them later than now."""
+    return {name: min(time, now) for name, time in times.items() if now - time < LIFETIME}
 
 
 def check_evidence(evidence: Evidence) -> None:
@@ -174,8 +187,12 @@ def check_evidence(evidence: Evidence) -> None:
     if not evidence.tiers.keys() <= CODEX:
         raise ValueError("unknown section")
     for tier in evidence.tiers.values():
-        if tier.completed.year >= datetime.max.year or not evidence.models.keys() >= {*tier.models}:
+        known = evidence.models.keys() >= {*tier.models}
+        unique = len({*tier.models}) == len(tier.models)
+        if not known or not unique or tier.completed.year >= datetime.max.year:
             raise ValueError("a tier is invalid")
+    if not all(SLUG.fullmatch(slug) for slug in evidence.disagreed):
+        raise ValueError("a slug is invalid")
     for slug, model in evidence.models.items():
         limit, template = model.max_output_tokens, model.template
         if not SLUG.fullmatch(slug) or (limit is not None and not 0 < limit < 2**63):
@@ -192,6 +209,7 @@ def without_future(evidence: Evidence, now: datetime) -> Evidence:
             section: structs.replace(tier, completed=min(tier.completed, now))
             for section, tier in evidence.tiers.items()
         },
+        disagreed=_recent(evidence.disagreed, now),
     )
 
 

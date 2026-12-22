@@ -75,7 +75,11 @@ def test_example_20_model_messages_need_instructions(messages: object) -> None:
     [
         {"visibility": "hide"},
         {"shell_type": None},
+        {"shell_type": "unknown"},
         {"truncation_policy": {"mode": "tokens"}},
+        {"truncation_policy": {"mode": "tokens", "limit": 1.5}},
+        {"input_modalities": ["text", "video"]},
+        {"priority": 2**31},
         {"supported_reasoning_levels": [{"effort": "low"}]},
     ],
 )

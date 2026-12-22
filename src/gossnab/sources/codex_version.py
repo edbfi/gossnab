@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Turns npm's record of the Codex client into its latest version (CDX-13)."""
 
-from typing import Never
+from typing import Annotated, Never
 
 import msgspec
-from msgspec import Struct
+from msgspec import Meta, Struct
 
 
 class CodexVersion(Struct, frozen=True, kw_only=True):
-    version: str
+    # A preview is not what users run (CDX-14).
+    version: Annotated[str, Meta(pattern=r"^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}\Z")]
 
     @property
     def validator(self) -> None:
@@ -22,7 +23,7 @@ class CodexVersion(Struct, frozen=True, kw_only=True):
 
 
 def read_codex_version(body: bytes) -> CodexVersion:
-    """Return the version as it stands; raise ValueError if there is none."""
+    """Return the version; raise ValueError if there is none or it is not a plain one."""
     try:
         return msgspec.json.decode(body, type=CodexVersion)
     except RecursionError:

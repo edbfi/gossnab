@@ -19,6 +19,7 @@ from tests.unit.codex.samples import (
 
 from gossnab.codex.evidence import Evidence, live_tiers, read_answer, without_future
 from gossnab.codex.templates import Identifiers
+lazy from gossnab.codex.evidence import Outcome
 
 HOUR = timedelta(hours=1)
 
@@ -126,17 +127,42 @@ def test_cdx_12_a_new_template_counts_once_every_tier_with_the_model_is_complete
 
 
 @pytest.mark.parametrize("other", ["plus", "pro"])
-def test_cdx_12_a_mismatch_ends_only_when_every_account_answers(other: str) -> None:
+def test_cdx_12_a_mismatch_ends_when_all_agree_or_after_24_hours(other: str) -> None:
     mine, theirs = template(description="for A"), template(description="for B")
     if other == "pro":
         theirs["visibility"] = "hide"  # returned, but not confirmed
     evidence = collect(answered("plus", mine), answered(other, theirs))
-    assert evidence.models["gpt-example"].template is None
-    evidence = collect(answered("plus", mine), failed(other), previous=evidence, now=NOW + HOUR)
-    assert evidence.models["gpt-example"].template is None
-    both = (answered("plus", mine), answered(other, mine))
-    evidence = collect(*both, previous=evidence, now=NOW + 2 * HOUR)
-    assert evidence.models["gpt-example"].template is not None
+    passes: list[tuple[int, tuple[Outcome, ...], bool]] = [
+        (1, (answered("plus", mine), failed(other)), False),
+        # It is not forgotten when the model disappears for a while.
+        (2, (answered("plus"), failed(other)), False),
+        (3, (answered("plus", mine), failed("free")), False),
+        (24, (answered("plus", mine), failed("free")), True),
+    ]
+    for hours, outcomes, published in passes:
+        evidence = collect(*outcomes, previous=evidence, now=NOW + hours * HOUR)
+        model = evidence.models.get("gpt-example")
+        assert (model is not None and model.template is not None) == published
+    again = collect(answered("plus", mine), answered(other, theirs))
+    agreeing = collect(
+        answered("plus", mine), answered(other, mine), previous=again, now=NOW + HOUR
+    )
+    assert agreeing.models["gpt-example"].template is not None
+    assert not agreeing.disagreed
+
+
+@pytest.mark.parametrize("silent", ["plus", "pro"])
+def test_cdx_12_a_difference_between_answers_counts_although_another_is_silent(silent: str) -> None:
+    mine, theirs = template(description="for A"), template(description="for B")
+    first = collect(*[answered("plus", mine)] * 2, answered("pro", mine))
+    second = collect(
+        answered("plus", mine),
+        answered("pro", theirs),
+        failed(silent),
+        previous=first,
+        now=NOW + HOUR,
+    )
+    assert second.models["gpt-example"].template is None
 
 
 def test_cdx_9_a_clock_that_ran_ahead_does_not_lengthen_the_24_hours() -> None:
