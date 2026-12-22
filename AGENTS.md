@@ -29,6 +29,6 @@ Gossnab serves CLIProxyAPI's (CPA's) model catalogs with newly released models a
 Only when the owner asks: publishing a release ships a Docker image.
 
 1. Set the version with `uv version X.Y.Z` in a PR, and merge it.
-2. Run `live.yml` on that commit; `contract` must pass.
-3. `gh release create X.Y.Z --title vX.Y.Z --target <commit> --generate-notes`. The tag has no `v` and is never moved.
+2. Run `live.yml` while that commit is the newest on `main`, and check that the run used it. `contract` must pass.
+3. `gh release create X.Y.Z --title vX.Y.Z --target <commit> --generate-notes`. The tag has no `v` and is never moved; fix a mistake with a new version.
 4. Run `call-update` in [`gossnab-docker`](https://github.com/edbfi/gossnab-docker).
