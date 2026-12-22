@@ -25,7 +25,8 @@ def kill(process: subprocess.Popen[bytes]) -> bytes:
     """End the whole process group, as a surviving worker would keep the pipe open."""
     with suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
-    _, log = process.communicate()
+    # With a timeout, a second call is harmless.
+    _, log = process.communicate(timeout=10)
     return log
 
 

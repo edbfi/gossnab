@@ -13,15 +13,18 @@ lazy from litestar.datastructures import State
 lazy from litestar.types import Message, Scope
 
 from gossnab.config.load import load_settings
-from gossnab.web.health import health
-from gossnab.web.status import status
+from gossnab.service.lifecycle import Service
+from gossnab.web.catalogs import catalog_handlers
+from gossnab.web.health import health_handler
+from gossnab.web.status import status_handler
 
 logger = logging.getLogger(__name__)
 
 
-def create_app() -> Litestar:
+def create_app(service: Service | None = None) -> Litestar:
     """Build the application in the worker process, which loads the settings itself (ARC-7)."""
     settings = load_settings(os.environ)
+    service = service or Service(settings.storage.directory)
     link = f'<{settings.server.source_url}>; rel="source"'
 
     async def complete_headers(message: Message, _: Scope) -> None:
@@ -33,7 +36,8 @@ def create_app() -> Litestar:
                 headers["Allow"] = "GET, HEAD"  # Litestar would add OPTIONS (WEB-4)
 
     return Litestar(
-        [health, status],
+        [*catalog_handlers(service), health_handler(service), status_handler(service)],
+        lifespan=[lambda _: service.running()],
         openapi_config=None,
         logging_config=None,  # Granian has applied ours already
         after_exception=[_log_unexpected],

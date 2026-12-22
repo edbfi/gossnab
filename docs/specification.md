@@ -112,7 +112,9 @@ These facts drive the design. All are **[V]** in CPA's source unless marked.
 | Object `native_capabilities` | booleans `web_search`, `tool_search`; other members of any type are allowed |
 | Object `config` | object `override_header` with string values |
 
-An integer is written without a fraction or exponent. `null` is accepted for any typed field except inside a list, and means absent **[A]**. Fields outside this table are not checked.
+An integer is written without a fraction or exponent. `null` is accepted for any typed field and means absent **[V]**. CPA also accepts it inside a list, as an empty string; Gossnab does not. Inside `override_header` both accept it. Fields outside this table are not checked.
+
+CPA matches field and section names without regard to case, and refuses more than 10,000 levels of nesting **[V]**. Gossnab therefore treats a name that differs from a known one only in case as invalid: in an entry it holds the section, and as a section name it rejects the document. In the client catalog CPA reads numbers as floats, so `272000.0` counts as an integer there **[V]**.
 
 This is not theoretical. On 2026-12-22 an official commit contained duplicate `claude-opus-5-6` and `claude-sonnet-5-6` entries for several minutes, making the file invalid for CPA **[V]**.
 
@@ -193,15 +195,15 @@ flowchart LR
 - **ARC-2** Each source has its own polling task. One builder task waits for a change **or for the next deadline returned by the previous build**, coalesces changes arriving within 2 seconds, and builds. Deadlines are Codex evidence expiry, Ultra confirmation expiry (`ULT-3`) and a future release date becoming valid. They MUST work even when polling has stopped. One notifier task handles CPA reloads. HTTP handlers only read the current publication.
 - **ARC-3** The builder MUST replace the publication by assigning one immutable object, so a request never sees a half-updated state.
 - **ARC-4** An unexpected exception in a task MUST be logged with its traceback, and the task restarted after a delay growing from 1 second to 5 minutes. It MUST NOT stop the server or other tasks. The task is reported as failing until it completes a cycle.
-- **ARC-5** On SIGTERM, tasks are cancelled, in-flight writes finish or are abandoned safely, and the process exits within 10 seconds. Gossnab's own cleanup gets 5 of them. The Compose example allows 20 seconds before Docker kills the container.
+- **ARC-5** On SIGTERM, tasks are cancelled, in-flight writes finish or are abandoned safely, and the process exits within 10 seconds. Gossnab's own cleanup gets 5 of them. Only a write that is still running may take longer; Granian kills the worker when the 10 seconds are over. The Compose example allows 20 seconds before Docker kills the container.
 - **ARC-7** Granian starts the worker as a new process that imports the application again **[V]**, so objects created by the command line do not reach it. `gossnab serve` validates the configuration first, for a clear error, then passes only the resolved file path to the worker in `GOSSNAB_CONFIG`. The worker loads it again. The key MUST NOT appear in process arguments.
 - **ARC-8** If the worker dies or fails to start, the supervisor MUST exit with a non-zero status, so that whatever supervises Gossnab can restart it. In the image that is s6, inside the container. Granian does this when respawn is off **[V]**.
 - **ARC-6** Building SHOULD take under 250 ms on the reference ARM board. If measurement shows otherwise, run it in a thread.
 
 ### 5.2 Startup
 
-1. Load and validate configuration. Any error exits with a clear message and a non-zero status.
-2. Load snapshots and evidence. A corrupt file is logged, renamed with a `.corrupt` suffix and ignored.
+1. Load and validate configuration, then prepare and lock the storage directory (`STO-6`, `STO-8`). Any error exits with a clear message and a non-zero status.
+2. Load snapshots and evidence. A corrupt or unreadable file is logged, renamed with a `.corrupt` suffix and ignored.
 3. If the official general snapshot is usable, build and serve immediately.
 4. Start polling. Sources are checked at once, not after their first interval. The first Codex pass waits (`CDX-17`).
 5. When the first live poll of every **public** source in 6.1 has finished or failed, and the build that includes the results is published, request one CPA reload if management access is configured (`NTF-2`).
@@ -217,7 +219,7 @@ Until an official document is available, its endpoint returns 503. Gossnab MUST 
 - **SRC-1** Every request MUST have a total deadline and a cap on **decompressed** bytes, enforced while streaming.
 - **SRC-2** Redirects MUST be treated as errors.
 - **SRC-3** Gossnab MUST store the `ETag` with the snapshot it describes and send `If-None-Match`. The official catalogs, their mirror and models.dev answered 304 in testing **[V]**. The Ultra page sends no validator and is fetched in full, about 23 KB.
-- **SRC-4** Failures are retried after 1, 2, 5 and then every 10 minutes, or the source's own interval if that is shorter. `Retry-After` is honoured up to 1 hour. Every wait has ±10% jitter.
+- **SRC-4** Failures are retried after 1, 2, 5 and then every 10 minutes, or the source's own interval if that is shorter. `Retry-After` is honoured up to 1 hour. Every wait has ±10% jitter, but only upwards for `Retry-After`, which is the least the server asks for.
 - **SRC-5** A failed or rejected fetch MUST leave the current snapshot unchanged. Snapshots do not expire.
 - **SRC-6** The user agent is `gossnab/<version>`. It MUST NOT contain user or host details.
 - **SRC-7** Official documents MUST be valid UTF-8 JSON without duplicate object keys, NaN or Infinity. Otherwise the fetch is rejected. For models.dev, the last of any duplicate keys wins.
@@ -232,7 +234,7 @@ Until an official document is available, its endpoint returns 503. Gossnab MUST 
 | Ultra model page | `https://aistudio.google.com/docs/google-ai-plan-in-other-apps.md` | 60 min | 25 s | 1 MiB |
 | Codex version | `https://registry.npmjs.org/@openai%2fcodex/latest` | 60 min, Codex module only | 15 s | 1 MiB |
 
-The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried after 3 consecutive failed fetches of a file from the primary, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none.
+The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried when 3 fetches of a file from the primary have failed in a row, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. A document that arrives but is rejected does not count as a failed fetch, because the mirror may be older than what is served. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none. The mirror is always fetched in full, as this is rare.
 
 models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only the needed providers are decoded.
 
@@ -240,12 +242,12 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
 
 - **OFF-1** The document MUST be a JSON object. Otherwise the fetch is rejected.
 - **OFF-2** Each consumed section is validated independently against the rules in 3.2. A section that fails is **held**: the previously accepted section stays in use and the reason is reported. It is released when upstream becomes valid.
-- **OFF-3** If a consumed section that previously had entries becomes missing or empty, or has lost more than half of at least 8 entries compared with the accepted copy, it is held. It is accepted by the first successful fetch at least 24 hours after the hold began, if upstream still says so. Time alone never releases a hold. This protects against accidents without blocking a real decision.
-- **OFF-4** A document **fetched while no snapshot exists** has nothing to compare with, so it is judged as a whole: every consumed section MUST be valid, and all except `meta` and `google-ultra` MUST be non-empty. CPA handles those two safely when empty **[V]**. Otherwise the fetch is rejected and the endpoint stays unavailable (503), so CPA keeps what it has. After 24 hours of such rejections, measured in memory, empty sections are accepted; invalid ones never are. Without this, a section retired by the maintainers would block every new installation.
+- **OFF-3** If a consumed section that previously had entries becomes missing or empty, or has lost more than half of at least 8 entries compared with the accepted copy, it is held. Entries are compared by ID, so replacing most of them counts as losing them. It is accepted by the first successful fetch at least 24 hours after the hold began, if upstream still says so. Time alone never releases a hold. This protects against accidents without blocking a real decision.
+- **OFF-4** A document **fetched while no snapshot exists** has nothing to compare with, so it is judged as a whole: every consumed section MUST be valid, and all except `meta` and `google-ultra` MUST be non-empty. CPA handles those two safely when empty **[V]**. Otherwise the fetch is rejected and the endpoint stays unavailable (503), so CPA keeps what it has. After 24 hours in which documents were rejected only for empty sections, measured in memory and separately for the primary and the mirror, empty sections are accepted. Invalid documents never are, and one starts the 24 hours again. Without this, a section retired by the maintainers would block every new installation.
 - **OFF-5** Unknown sections and fields MUST be passed through without loss, including integer precision.
 - **OFF-6** While any section is held, Gossnab MUST send no `If-None-Match` for that document. Keeping either the old or the new validator could produce a 304 that hides a recovery.
-- **OFF-7** The start of a hold is saved with the snapshot. It does not move while the section stays unacceptable, even if its content changes. An invalid section is held without a time limit.
-- **OFF-8** All state from one accepted document (sections, holds, validator) is written as one file, so a crash cannot leave a mixture. If held and new sections together would exceed 8 MiB, the accepted sections and validator stay unchanged and only the holds are saved. A hold that `OFF-3` was about to end stays, with its original start, because its section was not replaced; the next fetch that fits then ends it. A stored snapshot can then always be served, and the 24 hours of `OFF-3` still run.
+- **OFF-7** The start of a hold is saved with the snapshot. It does not move while the section stays unacceptable, even if its content changes, with one exception: when an invalid section becomes valid but falls under `OFF-3`, the 24 hours begin then. An invalid section is held without a time limit.
+- **OFF-8** All state from one accepted document (sections, holds, validator) is written as one file, so a crash cannot leave a mixture. If held and new sections together would exceed 8 MiB, the accepted sections and validator stay unchanged and only the holds are saved. A hold that `OFF-3` was about to end stays, with its original start, because its section was not replaced; the next fetch that fits then ends it. A hold on a section that has recovered ends in any case. A stored snapshot can then always be served, and the 24 hours of `OFF-3` still run.
 
 ### 6.3 Accepting the official client catalog
 
@@ -684,6 +686,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
   ultra.json               confirmed IDs from Google's page
   metadata.json            needed providers, holds, extraction version, ETag
   codex.json               tier evidence and time of last complete pass
+  gossnab.lock             held while Gossnab runs
 ```
 
 - **STO-1** Published catalogs are not stored. They are rebuilt from snapshots at startup, so there is no second copy to disagree.
@@ -692,7 +695,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
-- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
+- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. The lock is on the empty file `gossnab.lock`, which stays there. It ends with the process, however that ends. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -729,7 +732,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 | Language | CPython 3.15, standard build | JIT and free threading bring nothing to an I/O-bound service |
 | Web framework | Litestar `>=2.25,<3` | Owner's preference; see below |
 | Server | Granian 2.8, ASGI, one worker | Tested on 3.15 with clean shutdown |
-| HTTP client | aiohttp 3.14 | Stopped a decompression bomb at 64 KiB chunks; httpx 0.29 delivered it as one 50 MB chunk |
+| HTTP client | aiohttp 3.14 | Streams the body as it arrives; httpx 0.29 delivered a decompression bomb as one 50 MB chunk. Gossnab decompresses gzip itself, because aiohttp reported a truncated body as complete **[V]** |
 | JSON and validation | msgspec 0.23 | Partial decoding of models.dev peaked at 25 MB in 4 ms, against 64 MB and 70 ms for the standard library |
 | Configuration | `tomllib` with msgspec | No extra dependency |
 | Logging | Standard `logging` with a small JSON formatter | No extra dependency |
@@ -740,7 +743,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 
 ### 15.2 Python practices
 
-- `asyncio.TaskGroup` and `asyncio.timeout` for all concurrency. No unowned tasks.
+- `asyncio.TaskGroup` and `asyncio.timeout` for concurrency. Where a task must be waited for even after a cancellation, as in shutdown and disk writes, its owner keeps it and awaits it. No unowned tasks.
 - Frozen, keyword-only `msgspec.Struct` types for internal data; `msgspec.Raw` for official entries, which keeps their exact bytes.
 - msgspec drops unknown fields and accepts duplicate keys silently **[V]**. Official data must therefore never be re-encoded from a typed struct. `SRC-7` needs its own check on official documents, which are about 1 MB. msgspec also does not detect invalid UTF-8 inside skipped or raw values **[V]**, so decode the bytes strictly first.
 - `sentinel()` where "absent" differs from `None`. `lazy` imports for type-only names, as Ruff's `TC` rules require on 3.15 **[V]**, and for command-line paths the server does not need.
@@ -765,7 +768,7 @@ gossnab/
     catalog/          the official documents, their sections and CPA's rules
       sections.py       the section table: modes, providers, ID patterns (7.1, 7.2)
       general.py        validation of the general catalog (3.2)
-      client.py         validation of the client catalog (CLI-2)
+      client.py         the client catalog and its validation (CLI-2)
       holds.py          section holds (6.2)
       strict_json.py    strict decoding (SRC-7)
     config/           configuration
@@ -773,6 +776,7 @@ gossnab/
       load.py           file, environment, precedence, errors
       urls.py           checks of configured URLs (CFG-5)
     sources/          turning downloaded bytes into checked records
+      table.py          the source table (6.1)
       official.py  models_dev.py  ultra_page.py  codex_version.py
     additions/        which models are added, and their entries
       admission.py      admission rules (7.2)
@@ -799,12 +803,16 @@ gossnab/
     storage/          files on disk
       atomic.py         safe writes (STO-3)
       snapshots.py      formats, versions, loading
+      lock.py           one process per directory (STO-8)
     service/          the running process
-      supervisor.py     task start, restart and shutdown
+      lifecycle.py      startup and shutdown (5.2)
+      clock.py          time and randomness, replaceable in tests
+      supervisor.py     keeping a task running (ARC-4)
       polling.py        source polling
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication
+      problems.py       the problem codes of 10.1
       logs.py           log format and level
     web/              incoming HTTP
       app.py  catalogs.py  health.py  status.py
