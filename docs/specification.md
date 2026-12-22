@@ -112,7 +112,9 @@ These facts drive the design. All are **[V]** in CPA's source unless marked.
 | Object `native_capabilities` | booleans `web_search`, `tool_search`; other members of any type are allowed |
 | Object `config` | object `override_header` with string values |
 
-An integer is written without a fraction or exponent. `null` is accepted for any typed field except inside a list, and means absent **[A]**. Fields outside this table are not checked.
+An integer is written without a fraction or exponent. `null` is accepted for any typed field and means absent **[V]**. CPA also accepts it inside a list, as an empty string; Gossnab does not. Fields outside this table are not checked.
+
+CPA matches field and section names without regard to case, and refuses more than 10,000 levels of nesting **[V]**. Gossnab therefore treats a name that differs from a known one only in case as invalid: in an entry it holds the section, and as a section name it rejects the document. In the client catalog CPA reads numbers as floats, so `272000.0` counts as an integer there **[V]**.
 
 This is not theoretical. On 2026-12-22 an official commit contained duplicate `claude-opus-5-6` and `claude-sonnet-5-6` entries for several minutes, making the file invalid for CPA **[V]**.
 
@@ -217,7 +219,7 @@ Until an official document is available, its endpoint returns 503. Gossnab MUST 
 - **SRC-1** Every request MUST have a total deadline and a cap on **decompressed** bytes, enforced while streaming.
 - **SRC-2** Redirects MUST be treated as errors.
 - **SRC-3** Gossnab MUST store the `ETag` with the snapshot it describes and send `If-None-Match`. The official catalogs, their mirror and models.dev answered 304 in testing **[V]**. The Ultra page sends no validator and is fetched in full, about 23 KB.
-- **SRC-4** Failures are retried after 1, 2, 5 and then every 10 minutes, or the source's own interval if that is shorter. `Retry-After` is honoured up to 1 hour. Every wait has ±10% jitter.
+- **SRC-4** Failures are retried after 1, 2, 5 and then every 10 minutes, or the source's own interval if that is shorter. `Retry-After` is honoured up to 1 hour. Every wait has ±10% jitter, but only upwards for `Retry-After`, which is the least the server asks for.
 - **SRC-5** A failed or rejected fetch MUST leave the current snapshot unchanged. Snapshots do not expire.
 - **SRC-6** The user agent is `gossnab/<version>`. It MUST NOT contain user or host details.
 - **SRC-7** Official documents MUST be valid UTF-8 JSON without duplicate object keys, NaN or Infinity. Otherwise the fetch is rejected. For models.dev, the last of any duplicate keys wins.
@@ -240,12 +242,12 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
 
 - **OFF-1** The document MUST be a JSON object. Otherwise the fetch is rejected.
 - **OFF-2** Each consumed section is validated independently against the rules in 3.2. A section that fails is **held**: the previously accepted section stays in use and the reason is reported. It is released when upstream becomes valid.
-- **OFF-3** If a consumed section that previously had entries becomes missing or empty, or has lost more than half of at least 8 entries compared with the accepted copy, it is held. It is accepted by the first successful fetch at least 24 hours after the hold began, if upstream still says so. Time alone never releases a hold. This protects against accidents without blocking a real decision.
+- **OFF-3** If a consumed section that previously had entries becomes missing or empty, or has lost more than half of at least 8 entries compared with the accepted copy, it is held. Entries are compared by ID, so replacing most of them counts as losing them. It is accepted by the first successful fetch at least 24 hours after the hold began, if upstream still says so. Time alone never releases a hold. This protects against accidents without blocking a real decision.
 - **OFF-4** A document **fetched while no snapshot exists** has nothing to compare with, so it is judged as a whole: every consumed section MUST be valid, and all except `meta` and `google-ultra` MUST be non-empty. CPA handles those two safely when empty **[V]**. Otherwise the fetch is rejected and the endpoint stays unavailable (503), so CPA keeps what it has. After 24 hours of such rejections, measured in memory, empty sections are accepted; invalid ones never are. Without this, a section retired by the maintainers would block every new installation.
 - **OFF-5** Unknown sections and fields MUST be passed through without loss, including integer precision.
 - **OFF-6** While any section is held, Gossnab MUST send no `If-None-Match` for that document. Keeping either the old or the new validator could produce a 304 that hides a recovery.
-- **OFF-7** The start of a hold is saved with the snapshot. It does not move while the section stays unacceptable, even if its content changes. An invalid section is held without a time limit.
-- **OFF-8** All state from one accepted document (sections, holds, validator) is written as one file, so a crash cannot leave a mixture. If held and new sections together would exceed 8 MiB, the accepted sections and validator stay unchanged and only the holds are saved. A hold that `OFF-3` was about to end stays, with its original start, because its section was not replaced; the next fetch that fits then ends it. A stored snapshot can then always be served, and the 24 hours of `OFF-3` still run.
+- **OFF-7** The start of a hold is saved with the snapshot. It does not move while the section stays unacceptable, even if its content changes, with one exception: when an invalid section becomes valid but falls under `OFF-3`, the 24 hours begin then. An invalid section is held without a time limit.
+- **OFF-8** All state from one accepted document (sections, holds, validator) is written as one file, so a crash cannot leave a mixture. If held and new sections together would exceed 8 MiB, the accepted sections and validator stay unchanged and only the holds are saved. A hold that `OFF-3` was about to end stays, with its original start, because its section was not replaced; the next fetch that fits then ends it. A hold on a section that has recovered ends in any case. A stored snapshot can then always be served, and the 24 hours of `OFF-3` still run.
 
 ### 6.3 Accepting the official client catalog
 
@@ -729,7 +731,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 | Language | CPython 3.15, standard build | JIT and free threading bring nothing to an I/O-bound service |
 | Web framework | Litestar `>=2.25,<3` | Owner's preference; see below |
 | Server | Granian 2.8, ASGI, one worker | Tested on 3.15 with clean shutdown |
-| HTTP client | aiohttp 3.14 | Stopped a decompression bomb at 64 KiB chunks; httpx 0.29 delivered it as one 50 MB chunk |
+| HTTP client | aiohttp 3.14 | Streams the body as it arrives; httpx 0.29 delivered a decompression bomb as one 50 MB chunk. Gossnab decompresses gzip itself, because aiohttp reported a truncated body as complete **[V]** |
 | JSON and validation | msgspec 0.23 | Partial decoding of models.dev peaked at 25 MB in 4 ms, against 64 MB and 70 ms for the standard library |
 | Configuration | `tomllib` with msgspec | No extra dependency |
 | Logging | Standard `logging` with a small JSON formatter | No extra dependency |

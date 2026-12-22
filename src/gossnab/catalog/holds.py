@@ -21,6 +21,8 @@ class Hold(Struct, frozen=True, kw_only=True):
 
     reason: str
     since: Annotated[datetime, Meta(tz=True)]
+    # An invalid section is never accepted, however long it lasts (OFF-7).
+    invalid: bool
 
 
 class GeneralSnapshot(Struct, frozen=True, kw_only=True):
@@ -66,15 +68,16 @@ def accept(
         try:
             ids = section_ids(sections.get(name))
         except ValueError as error:
-            reason, may_end = f"invalid: {error}", False
+            reason, invalid = f"invalid: {error}", True
         else:
-            reason, may_end = _loss(name, section_ids(previous.sections.get(name)), ids), True
+            reason, invalid = _loss(name, section_ids(previous.sections.get(name)), ids), False
         if reason is None:
             continue
         hold = previous.holds.get(name)
-        since = now if hold is None else hold.since
-        holds[name] = Hold(reason=reason, since=since)
-        if may_end and now - since >= PATIENCE:
+        # Time spent invalid does not count towards accepting a loss.
+        since = now if hold is None or (hold.invalid and not invalid) else hold.since
+        holds[name] = Hold(reason=reason, since=since, invalid=invalid)
+        if not invalid and now - since >= PATIENCE:
             ending.add(name)
 
     lasting = {name: hold for name, hold in holds.items() if name not in ending}

@@ -100,6 +100,14 @@ def test_off_7_the_start_does_not_move_and_an_invalid_section_stays_held() -> No
         assert state.sections == document()
 
 
+def test_off_7_time_spent_invalid_does_not_count_towards_a_loss() -> None:
+    first = fetch(None, document())
+    state = fetch(fetch(first, document(claude=INVALID)), document(claude=EMPTY), DAY)
+    assert state.sections == first.sections
+    assert state.holds["claude"].since == START + DAY
+    assert fetch(state, document(claude=EMPTY), 2 * DAY).sections["claude"] == EMPTY
+
+
 def test_off_7_a_new_hold_starts_after_a_recovery() -> None:
     state = fetch(fetch(None, document()), document(claude=EMPTY))
     state = fetch(state, document(), ALMOST)

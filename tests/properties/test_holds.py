@@ -57,7 +57,11 @@ def test_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
         state = result
 
         for name, hold in state.holds.items():
-            assert hold.since == (before.holds[name].since if name in before.holds else now)
+            old = before.holds.get(name)
+            if old is None or (old.invalid and not hold.invalid):
+                assert hold.since == now
+            else:
+                assert hold.since == old.since
             assert state.sections.get(name) == before.sections.get(name)
         for name in (sections.keys() | state.sections.keys()) - state.holds.keys():
             assert state.sections.get(name) == sections.get(name)
