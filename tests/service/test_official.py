@@ -123,7 +123,7 @@ def test_example_13_an_incomplete_first_document_is_not_served_or_stored(tmp_pat
     scenario(test, tmp_path)
 
 
-def test_src_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: Path) -> None:
+def test_src_3_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         newer = general(claude=["newer"])
@@ -141,7 +141,21 @@ def test_src_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: P
     scenario(test, tmp_path)
 
 
-def test_src_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> None:
+def test_cli_1_a_rejected_document_does_not_bring_in_an_older_mirror(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        _ = await world.check()
+        served = world.service.builder.publication.client
+        broken = {"/primary/client": b'{"models": []}', "/mirror/client": client("older")}
+        world.fake.documents |= broken
+        for _ in range(4):
+            _ = await world.check()
+        assert world.service.builder.publication.client == served
+        assert world.service.client.error is not None
+
+    scenario(test, tmp_path)
+
+
+def test_src_3_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents = {"/mirror/general": general()}
         _ = await world.check()

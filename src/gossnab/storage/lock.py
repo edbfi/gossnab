@@ -10,6 +10,8 @@ lazy from pathlib import Path
 
 from gossnab.storage.atomic import remove_leftovers
 
+LOCK = "gossnab.lock"
+
 
 class DirectoryError(Exception):
     """The directory cannot be used. The message is meant for the user."""
@@ -23,7 +25,8 @@ def lock_directory(directory: Path) -> Generator[None]:
     """
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        # NFS can only lock a file that is open for writing.
+        descriptor = os.open(directory / LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     except OSError as error:
         raise _not_writable(directory, error) from error
     try:

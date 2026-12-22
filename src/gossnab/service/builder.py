@@ -41,7 +41,6 @@ class Builder:
         return 0
 
     def build(self) -> None:
-        # Cleared last: a build that fails is still wanted.
         general, client = self._snapshots()
         now = self._clock.now()
         previous = self.publication
@@ -49,6 +48,7 @@ class Builder:
             general=renew(previous.general, general and assemble(general.sections), now),
             client=renew(previous.client, client and bytes(client.document), now),
         )
+        # Cleared last: a build that fails is still wanted.
         self._pending.clear()
         if self.publication != previous:
             logger.info("published a new revision")

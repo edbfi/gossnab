@@ -8,7 +8,7 @@ lazy from pathlib import Path
 
 import pytest
 
-from gossnab.storage.lock import DirectoryError, lock_directory
+from gossnab.storage.lock import LOCK, DirectoryError, lock_directory
 
 # Locks the directory, then dies in the middle of a write.
 CRASH = """
@@ -28,7 +28,7 @@ def test_sto_6_creates_a_private_directory(tmp_path: Path) -> None:
     directory = tmp_path / "missing" / "gossnab"
     with lock_directory(directory):
         assert stat.S_IMODE(directory.stat().st_mode) == 0o700
-        assert not list(directory.iterdir())
+        assert [path.name for path in directory.iterdir()] == [LOCK]
 
 
 def test_sto_6_refuses_a_path_that_cannot_be_a_directory(tmp_path: Path) -> None:
@@ -72,7 +72,7 @@ def test_sto_3_sto_8_a_killed_process_leaves_no_lock_and_no_damage(tmp_path: Pat
     _ = path.write_bytes(b"old")
     process = subprocess.run([sys.executable, "-c", CRASH, tmp_path], check=False)
     assert process.returncode == -signal.SIGKILL
-    assert len(list(tmp_path.iterdir())) == 2, "the crash left a temporary file"
+    assert len(list(tmp_path.iterdir())) == 3, "the crash left a temporary file"
     with lock_directory(tmp_path):
-        assert list(tmp_path.iterdir()) == [path]
+        assert set(tmp_path.iterdir()) == {path, tmp_path / LOCK}
         assert path.read_bytes() == b"old"

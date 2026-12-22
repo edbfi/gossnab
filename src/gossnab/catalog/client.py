@@ -2,7 +2,7 @@
 """The client catalog: what is kept of it and CPA's rules for it (CLI-1, CLI-2)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Never
 
 import msgspec
 from msgspec import UNSET, Meta, Raw, Struct, UnsetType
@@ -50,6 +50,11 @@ class ClientSnapshot(Struct, frozen=True, kw_only=True):
     def validator(self) -> str | None:
         """The ETag to send."""
         return self.etag
+
+    @property
+    def holds(self) -> dict[str, Never]:
+        """Nothing: the document is accepted or rejected as a whole (CLI-1)."""
+        return {}
 
 
 def check_client_catalog(data: bytes) -> None:

@@ -121,7 +121,7 @@ def test_off_2_an_invalid_section_without_a_predecessor_is_left_out() -> None:
     assert state.holds.keys() == {"devin"}
 
 
-def test_the_legacy_section_may_always_disappear() -> None:
+def test_3_2_the_legacy_section_may_always_disappear() -> None:
     first = fetch(None, document(devin=section("abcdefgh")))
     assert not fetch(first, document()).holds
 

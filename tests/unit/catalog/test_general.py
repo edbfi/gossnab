@@ -50,7 +50,7 @@ def test_off_5_sections_keep_their_bytes_and_order() -> None:
         '"unknown": 1.5, "other": 1e999',
     ],
 )
-def test_typed_fields_accept(fields: str) -> None:
+def test_3_2_typed_fields_accept(fields: str) -> None:
     section = Raw(f'[{{"id": " a "{", " if fields else ""}{fields}}}]'.encode())
     assert section_ids(section) == {"a"}
 
@@ -97,7 +97,7 @@ def test_typed_fields_accept(fields: str) -> None:
     ],
 )
 @pytest.mark.parametrize("name", ["claude", "devin"])
-def test_typed_fields_reject(name: str, fields: str) -> None:
+def test_3_2_typed_fields_reject(name: str, fields: str) -> None:
     section = Raw(f'[{{"id": "a"}}, {{"id": "b", {fields}}}]'.encode())
     with pytest.raises(ValueError, match=f"^{name}: "):
         check_sections({name: section})
@@ -119,21 +119,21 @@ def test_typed_fields_reject(name: str, fields: str) -> None:
         '[{"id": "a"}, {"id": "\\u0061 "}]',
     ],
 )
-def test_cpa_rejects_the_section(section: str) -> None:
+def test_3_2_cpa_rejects_the_section(section: str) -> None:
     with pytest.raises(ValueError, match=r"."):
         _ = section_ids(Raw(section.encode()))
 
 
-def test_ids_are_case_sensitive() -> None:
+def test_3_2_ids_are_case_sensitive() -> None:
     assert section_ids(Raw(b'[{"id": "a"}, {"id": "A"}]')) == {"a", "A"}
 
 
 @pytest.mark.parametrize("section", [None, Raw(b"null"), Raw(b"[]")])
-def test_an_absent_section_is_empty(section: Raw | None) -> None:
+def test_3_2_an_absent_section_is_empty(section: Raw | None) -> None:
     assert section_ids(section) == frozenset()
 
 
-def test_only_sections_cpa_decodes_are_checked() -> None:
+def test_3_2_only_sections_cpa_decodes_are_checked() -> None:
     bad = Raw(b"[null]")
     check_sections({"gemini-cli": bad, "future": bad})
     for name in DECODED:

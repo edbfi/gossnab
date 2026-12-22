@@ -234,7 +234,7 @@ Until an official document is available, its endpoint returns 503. Gossnab MUST 
 | Ultra model page | `https://aistudio.google.com/docs/google-ai-plan-in-other-apps.md` | 60 min | 25 s | 1 MiB |
 | Codex version | `https://registry.npmjs.org/@openai%2fcodex/latest` | 60 min, Codex module only | 15 s | 1 MiB |
 
-The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried after 3 consecutive failed fetches of a file from the primary, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none. The mirror is always fetched in full, as this is rare.
+The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried when 3 fetches of a file from the primary have failed in a row, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. A document that arrives but is rejected does not count as a failed fetch, because the mirror may be older than what is served. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none. The mirror is always fetched in full, as this is rare.
 
 models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only the needed providers are decoded.
 
@@ -686,6 +686,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
   ultra.json               confirmed IDs from Google's page
   metadata.json            needed providers, holds, extraction version, ETag
   codex.json               tier evidence and time of last complete pass
+  gossnab.lock             held while Gossnab runs
 ```
 
 - **STO-1** Published catalogs are not stored. They are rebuilt from snapshots at startup, so there is no second copy to disagree.
@@ -694,7 +695,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
-- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. The lock is taken on the directory itself, so there is no lock file. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
+- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. The lock is on the empty file `gossnab.lock`, which stays there. It ends with the process, however that ends. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -742,7 +743,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 
 ### 15.2 Python practices
 
-- `asyncio.TaskGroup` and `asyncio.timeout` for all concurrency. No unowned tasks.
+- `asyncio.TaskGroup` and `asyncio.timeout` for concurrency. Where a task must be waited for even after a cancellation, as in shutdown and disk writes, its owner keeps it and awaits it. No unowned tasks.
 - Frozen, keyword-only `msgspec.Struct` types for internal data; `msgspec.Raw` for official entries, which keeps their exact bytes.
 - msgspec drops unknown fields and accepts duplicate keys silently **[V]**. Official data must therefore never be re-encoded from a typed struct. `SRC-7` needs its own check on official documents, which are about 1 MB. msgspec also does not detect invalid UTF-8 inside skipped or raw values **[V]**, so decode the bytes strictly first.
 - `sentinel()` where "absent" differs from `None`. `lazy` imports for type-only names, as Ruff's `TC` rules require on 3.15 **[V]**, and for command-line paths the server does not need.
