@@ -12,6 +12,10 @@ import msgspec
 # CPA's limits for one document (3.1).
 MAX_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 10_000
+# What Go's strings.TrimSpace removes.
+SPACE = "\t\n\v\f\r \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000" + "".join(
+    map(chr, range(0x2000, 0x200B))
+)
 # Everything but brackets outside strings. Possessive, so long strings need no backtracking.
 NOT_BRACKETS = re.compile(r'"[^"\\]*+(?:\\.[^"\\]*+)*+"|[^][{}"]++')
 
@@ -38,6 +42,11 @@ def decode(data: bytes, *, number: Callable[[str], object]) -> object:
     if _depth(text) > MAX_DEPTH:
         raise ValueError("nested too deeply")
     return document
+
+
+def trim(text: str) -> str:
+    """Trim like CPA. Python's own strip() also removes four control characters."""
+    return text.strip(SPACE)
 
 
 def check_spelling(keys: Iterable[str], known: Iterable[str]) -> None:

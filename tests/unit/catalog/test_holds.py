@@ -36,7 +36,7 @@ def fetch(
     after: timedelta = NOW,
     etag: str = "new",
 ) -> GeneralSnapshot:
-    result = accept(previous, sections, etag=etag, now=START + after, rejected_since=None)
+    result = accept(previous, sections, etag=etag, now=START + after, empty_since=None)
     assert isinstance(result, GeneralSnapshot)
     return result
 
@@ -141,12 +141,12 @@ def test_the_legacy_section_may_always_disappear() -> None:
 def test_off_4_a_first_document_is_judged_as_a_whole(
     sections: dict[str, Raw], *, at_once: bool, after_a_day: bool
 ) -> None:
-    for rejected_since, accepted in [
+    for empty_since, accepted in [
         (None, at_once),
         (START - ALMOST, at_once),
         (START - DAY, after_a_day),
     ]:
-        result = accept(None, sections, etag="new", now=START, rejected_since=rejected_since)
+        result = accept(None, sections, etag="new", now=START, empty_since=empty_since)
         if accepted:
             assert result == GeneralSnapshot(sections=sections, holds={}, etag="new")
         else:

@@ -8,7 +8,7 @@ import msgspec
 from msgspec import Meta, Raw, Struct
 
 from gossnab.catalog.sections import DECODED
-from gossnab.catalog.strict_json import check_spelling, decode
+from gossnab.catalog.strict_json import check_spelling, decode, trim
 
 # CPA's decoder takes null for any typed field and leaves the field at its zero value.
 type Text = str | None
@@ -88,7 +88,7 @@ def section_ids(section: Raw | None) -> frozenset[str]:
     for index, entry in enumerate(entries):
         if entry is None:
             raise ValueError(f"entry {index} is null")
-        trimmed = (entry.id or "").strip()
+        trimmed = trim(entry.id or "")
         if not trimmed:
             raise ValueError(f"entry {index} has an empty ID")
         if trimmed in ids:

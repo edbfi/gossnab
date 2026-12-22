@@ -21,13 +21,15 @@ class Upstream:
         self.url: str = ""
         self.documents: dict[str, bytes] = {}
         self.requests: list[Request] = []
+        self.retry_after: str | None = None
 
     async def answer(self, request: web.Request) -> web.Response:
         validator = request.headers.get("If-None-Match")
         self.requests.append(Request(path=request.path, validator=validator))
         body = self.documents.get(request.path)
         if body is None:
-            return web.Response(status=500)
+            headers = {} if self.retry_after is None else {"Retry-After": self.retry_after}
+            return web.Response(status=500, headers=headers)
         # Like GitHub, the same content always has the same ETag.
         etag = f'"{hash(body)}"'
         if validator == etag:

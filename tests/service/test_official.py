@@ -4,12 +4,15 @@
 import asyncio
 import json
 import os
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import cast
+from unittest.mock import patch
 lazy from collections.abc import AsyncGenerator, Awaitable, Callable
 lazy from pathlib import Path
 
+import pytest
 from tests.support.catalogs import client, general
 from tests.support.upstream import Upstream, upstream
 
@@ -18,6 +21,9 @@ from gossnab.service.clock import Clock
 from gossnab.service.lifecycle import Service
 from gossnab.service.problems import current_problems
 from gossnab.sources.table import Source
+from gossnab.storage.lock import DirectoryError, lock_directory
+from gossnab.storage.snapshots import load_general, save_general
+lazy from gossnab.catalog.holds import GeneralSnapshot
 
 
 class World:
@@ -144,6 +150,90 @@ def test_src_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> N
     scenario(test, tmp_path)
 
 
+def test_src_4_the_mirror_is_left_alone_as_long_as_it_asks(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents = {}
+        world.fake.retry_after = "1800"
+        for minutes in (5, 20, 5):
+            _ = await world.check(minutes)
+        assert [r.path for r in world.fake.requests].count("/mirror/general") == 1
+        _ = await world.check(6)
+        assert [r.path for r in world.fake.requests].count("/mirror/general") == 2
+
+    scenario(test, tmp_path)
+
+
+def test_off_4_time_spent_invalid_does_not_count_towards_empty_sections(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        def upstream_serves(document: bytes) -> None:
+            world.fake.documents = {"/primary/general": document, "/mirror/general": document}
+
+        upstream_serves(general(claude=["x", "x"]))
+        _ = await world.check()
+        upstream_serves(general(claude=[]))
+        _ = await world.check(24 * 60)
+        assert world.service.builder.publication.general is None
+        _ = await world.check(24 * 60)
+        assert world.served("claude") == []
+
+    scenario(test, tmp_path)
+
+
+def test_sto_8_the_directory_stays_locked_until_a_write_is_done(tmp_path: Path) -> None:
+    writing, finish = threading.Event(), threading.Event()
+
+    def slow(directory: Path, snapshot: GeneralSnapshot) -> None:
+        writing.set()
+        assert finish.wait(5)
+        save_general(directory, snapshot)
+
+    async def test(world: World) -> None:
+        with patch("gossnab.service.lifecycle.save_general", slow):
+            service = world.restart(Clock())
+
+        async def run() -> None:
+            async with service.running():
+                _ = await asyncio.to_thread(writing.wait, 5)
+
+        stopping = asyncio.create_task(run())
+        _ = await asyncio.to_thread(writing.wait, 5)
+        _, pending = await asyncio.wait([stopping], timeout=0.1)
+        assert pending
+        with pytest.raises(DirectoryError), lock_directory(tmp_path):
+            pass
+        finish.set()
+        await stopping
+        with lock_directory(tmp_path):
+            assert load_general(tmp_path) is not None
+
+    scenario(test, tmp_path)
+
+
+def test_sto_6_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
+    failures = iter([False, True, False])
+
+    def save(directory: Path, snapshot: GeneralSnapshot) -> None:
+        save_general(directory, snapshot)
+        if next(failures):  # as when only the sync of the directory fails
+            raise OSError
+
+    async def test(world: World) -> None:
+        with patch("gossnab.service.lifecycle.save_general", save):
+            _ = world.restart()
+        _ = await world.check()
+        first = world.service.general.snapshot
+        world.fake.documents["/primary/general"] = general(claude=["new"])
+        _ = await world.check()
+        assert current_problems(world.service) == ["storage_failed"]
+        world.fake.documents["/primary/general"] = general()
+        _ = await world.check()
+        assert not current_problems(world.service)
+        assert load_general(tmp_path) == first
+
+    scenario(test, tmp_path)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
 def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         os.chmod(tmp_path, 0o500)

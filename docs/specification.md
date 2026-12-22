@@ -112,7 +112,7 @@ These facts drive the design. All are **[V]** in CPA's source unless marked.
 | Object `native_capabilities` | booleans `web_search`, `tool_search`; other members of any type are allowed |
 | Object `config` | object `override_header` with string values |
 
-An integer is written without a fraction or exponent. `null` is accepted for any typed field and means absent **[V]**. CPA also accepts it inside a list, as an empty string; Gossnab does not. Fields outside this table are not checked.
+An integer is written without a fraction or exponent. `null` is accepted for any typed field and means absent **[V]**. CPA also accepts it inside a list, as an empty string; Gossnab does not. Inside `override_header` both accept it. Fields outside this table are not checked.
 
 CPA matches field and section names without regard to case, and refuses more than 10,000 levels of nesting **[V]**. Gossnab therefore treats a name that differs from a known one only in case as invalid: in an entry it holds the section, and as a section name it rejects the document. In the client catalog CPA reads numbers as floats, so `272000.0` counts as an integer there **[V]**.
 
@@ -234,7 +234,7 @@ Until an official document is available, its endpoint returns 503. Gossnab MUST 
 | Ultra model page | `https://aistudio.google.com/docs/google-ai-plan-in-other-apps.md` | 60 min | 25 s | 1 MiB |
 | Codex version | `https://registry.npmjs.org/@openai%2fcodex/latest` | 60 min, Codex module only | 15 s | 1 MiB |
 
-The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried after 3 consecutive failed fetches of a file from the primary, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none.
+The mirror served identical bytes in testing **[V]**, but its ETag differs. The mirror is tried after 3 consecutive failed fetches of a file from the primary, or at once when there is no snapshot, and only while the primary keeps failing. This avoids switching to an older copy because of a brief outage. An ETag MUST only be sent to the host that issued it; after accepting mirror content, the next primary request carries none. The mirror is always fetched in full, as this is rare.
 
 models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only the needed providers are decoded.
 
@@ -243,7 +243,7 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
 - **OFF-1** The document MUST be a JSON object. Otherwise the fetch is rejected.
 - **OFF-2** Each consumed section is validated independently against the rules in 3.2. A section that fails is **held**: the previously accepted section stays in use and the reason is reported. It is released when upstream becomes valid.
 - **OFF-3** If a consumed section that previously had entries becomes missing or empty, or has lost more than half of at least 8 entries compared with the accepted copy, it is held. Entries are compared by ID, so replacing most of them counts as losing them. It is accepted by the first successful fetch at least 24 hours after the hold began, if upstream still says so. Time alone never releases a hold. This protects against accidents without blocking a real decision.
-- **OFF-4** A document **fetched while no snapshot exists** has nothing to compare with, so it is judged as a whole: every consumed section MUST be valid, and all except `meta` and `google-ultra` MUST be non-empty. CPA handles those two safely when empty **[V]**. Otherwise the fetch is rejected and the endpoint stays unavailable (503), so CPA keeps what it has. After 24 hours of such rejections, measured in memory, empty sections are accepted; invalid ones never are. Without this, a section retired by the maintainers would block every new installation.
+- **OFF-4** A document **fetched while no snapshot exists** has nothing to compare with, so it is judged as a whole: every consumed section MUST be valid, and all except `meta` and `google-ultra` MUST be non-empty. CPA handles those two safely when empty **[V]**. Otherwise the fetch is rejected and the endpoint stays unavailable (503), so CPA keeps what it has. After 24 hours in which documents were rejected only for empty sections, measured in memory, empty sections are accepted; invalid ones never are, and an invalid section starts the 24 hours again. Without this, a section retired by the maintainers would block every new installation.
 - **OFF-5** Unknown sections and fields MUST be passed through without loss, including integer precision.
 - **OFF-6** While any section is held, Gossnab MUST send no `If-None-Match` for that document. Keeping either the old or the new validator could produce a 304 that hides a recovery.
 - **OFF-7** The start of a hold is saved with the snapshot. It does not move while the section stays unacceptable, even if its content changes, with one exception: when an invalid section becomes valid but falls under `OFF-3`, the 24 hours begin then. An invalid section is held without a time limit.

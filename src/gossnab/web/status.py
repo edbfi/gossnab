@@ -47,9 +47,9 @@ def _revision(document: Document | None) -> dict[str, object] | None:
 
 
 def _source(poller: Poller[GeneralSnapshot] | Poller[ClientSnapshot]) -> dict[str, object]:
-    checked = "failing" if poller.error else "ok"
+    checked = "ok" if poller.last_success else "pending"
     return {
-        "state": checked if poller.last_check else "pending",
+        "state": "failing" if poller.error else checked,
         "last_check": poller.last_check,
         "last_success": poller.last_success,
         "next_check": poller.next_check,

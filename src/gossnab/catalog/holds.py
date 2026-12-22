@@ -44,6 +44,7 @@ class Rejection(Struct, frozen=True, kw_only=True):
     """Why a first document was not accepted."""
 
     reason: str
+    invalid: bool
 
 
 def accept(
@@ -52,16 +53,16 @@ def accept(
     *,
     etag: str | None,
     now: datetime,
-    rejected_since: datetime | None,
+    empty_since: datetime | None,
 ) -> GeneralSnapshot | Rejection:
     """Judge a newly fetched document. Only one without a predecessor can be rejected.
 
-    `rejected_since` is when this function first returned a rejection, if it has (OFF-4).
+    `empty_since` is when it began to be rejected only for empty sections, if it has (OFF-4).
     """
     if previous is None:
-        may_be_empty = rejected_since is not None and now - rejected_since >= PATIENCE
-        if reason := _first_problem(sections, may_be_empty=may_be_empty):
-            return Rejection(reason=reason)
+        may_be_empty = empty_since is not None and now - empty_since >= PATIENCE
+        if problem := _first_problem(sections, may_be_empty=may_be_empty):
+            return problem
         return GeneralSnapshot(sections=sections, holds={}, etag=etag)
 
     holds: dict[str, Hold] = {}
@@ -97,16 +98,16 @@ def _merge(old: Mapping[str, Raw], new: Mapping[str, Raw], held: Collection[str]
     return {name: raw for name, raw in {**new, **kept}.items() if name not in held or name in kept}
 
 
-def _first_problem(sections: Mapping[str, Raw], *, may_be_empty: bool) -> str | None:
+def _first_problem(sections: Mapping[str, Raw], *, may_be_empty: bool) -> Rejection | None:
     """Judge a document as a whole, as there is nothing to compare it with (OFF-4)."""
     try:
         check_sections(sections)
     except ValueError as error:
-        return str(error)
+        return Rejection(reason=str(error)[:LONGEST_REASON], invalid=True)
     required = sorted(CONSUMED - SAFE_WHEN_EMPTY)
     empty = [name for name in required if not section_ids(sections.get(name))]
     if empty and not may_be_empty:
-        return f"missing or empty: {', '.join(empty)}"
+        return Rejection(reason=f"missing or empty: {', '.join(empty)}", invalid=False)
     return None
 
 

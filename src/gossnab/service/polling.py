@@ -8,7 +8,7 @@ from typing import Protocol
 lazy from collections.abc import Callable
 
 from gossnab.net.fetch import FetchError, fetch
-from gossnab.net.retry import next_wait
+from gossnab.net.retry import LONGEST_RETRY_AFTER, next_wait
 lazy from gossnab.net.fetch import Session
 lazy from gossnab.service.clock import Clock
 lazy from gossnab.sources.table import Source
@@ -49,6 +49,7 @@ class Poller[S: Snapshot]:
         self._changed: Callable[[], None] = changed
         self._clock: Clock = clock
         self._failures: int = 0
+        self._mirror_from: datetime | None = None
 
     def restore(self, snapshot: S | None) -> None:
         """Start from what an earlier run saved."""
@@ -78,12 +79,16 @@ class Poller[S: Snapshot]:
     async def _try_mirror(self, session: Session) -> None:
         # Not at the first failure: the mirror may be older than what is served already.
         due = self.snapshot is None or self._failures >= FAILURES_BEFORE_MIRROR
-        if self.source.mirror is None or not due:
+        asked_to_wait = self._mirror_from is not None and self._clock.now() < self._mirror_from
+        if self.source.mirror is None or not due or asked_to_wait:
             return
         try:
             await self._update(session, self.source.mirror, None)
         except (FetchError, ValueError) as error:
             logger.warning("%s: mirror: %s", self.source.name, str(error)[:LONGEST_REASON])
+            if isinstance(error, FetchError) and error.retry_after is not None:
+                seconds = min(error.retry_after, LONGEST_RETRY_AFTER)
+                self._mirror_from = self._clock.now() + timedelta(seconds=seconds)
 
     async def _update(self, session: Session, url: str, validator: str | None) -> None:
         download = await fetch(
@@ -97,7 +102,8 @@ class Poller[S: Snapshot]:
         if download is not None:
             # An ETag is only good for the host that issued it.
             etag = download.etag if url == self.source.url else None
-            snapshot = self._read(self.snapshot, download.body, etag, now)
+            # A large document takes long enough to hold up requests.
+            snapshot = await asyncio.to_thread(self._read, self.snapshot, download.body, etag, now)
             if snapshot != self.snapshot:
                 self.snapshot = snapshot
                 self._changed()
@@ -108,10 +114,17 @@ class Poller[S: Snapshot]:
         snapshot = self.snapshot
         if snapshot is None or snapshot == self._saved:
             return
+        saving = asyncio.create_task(asyncio.to_thread(self._save, snapshot))
         try:
-            await asyncio.to_thread(self._save, snapshot)
+            await asyncio.shield(saving)
+        except asyncio.CancelledError:
+            # The thread goes on, and the directory must stay locked until it is done (STO-8).
+            _ = await asyncio.wait([saving])
+            raise
         except OSError as error:
             self.storage_failed = True
+            # The file may hold either revision now.
+            self._saved = None
             logger.warning("%s: cannot save the snapshot: %s", self.source.name, error.strerror)
         else:
             self.storage_failed = False

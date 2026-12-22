@@ -52,7 +52,7 @@ def test_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
     for sections, hours in history:
         now += timedelta(hours=hours)
         before = state
-        result = accept(before, sections, etag="1", now=now, rejected_since=None)
+        result = accept(before, sections, etag="1", now=now, empty_since=None)
         assert isinstance(result, GeneralSnapshot)
         state = result
 

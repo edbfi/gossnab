@@ -10,7 +10,8 @@ import msgspec
 from msgspec import Raw, Struct
 
 from gossnab.catalog.client import ClientSnapshot, check_client_catalog
-from gossnab.catalog.general import check_sections
+from gossnab.catalog.general import assemble, check_sections, split
+from gossnab.net.fetch import ETAG
 from gossnab.storage.atomic import replace_file
 lazy from gossnab.catalog.holds import GeneralSnapshot
 
@@ -34,7 +35,7 @@ class ClientFile(Struct, frozen=True, kw_only=True):
 
 def load_general(directory: Path) -> GeneralSnapshot | None:
     """Return the stored snapshot, or None if there is no usable one."""
-    file = _load(directory / GENERAL, GeneralFile, lambda f: check_sections(f.snapshot.sections))
+    file = _load(directory / GENERAL, GeneralFile, _check_general)
     return file and file.snapshot
 
 
@@ -46,9 +47,7 @@ def save_general(directory: Path, snapshot: GeneralSnapshot) -> None:
 
 def load_client(directory: Path) -> ClientSnapshot | None:
     """Return the stored snapshot, or None if there is no usable one."""
-    file = _load(
-        directory / CLIENT, ClientFile, lambda f: check_client_catalog(f.document.encode())
-    )
+    file = _load(directory / CLIENT, ClientFile, _check_client)
     return file and ClientSnapshot(document=Raw(file.document.encode()), etag=file.etag)
 
 
@@ -57,6 +56,22 @@ def save_client(directory: Path, snapshot: ClientSnapshot) -> None:
     document = bytes(snapshot.document).decode()
     file = ClientFile(format=1, document=document, etag=snapshot.etag)
     replace_file(directory / CLIENT, msgspec.json.encode(file))
+
+
+def _check_general(file: GeneralFile) -> None:
+    # Reading the document again also finds what only shows in the whole, such as its size.
+    check_sections(split(assemble(file.snapshot.sections)))
+    _check_etag(file.snapshot.etag)
+
+
+def _check_client(file: ClientFile) -> None:
+    check_client_catalog(file.document.encode())
+    _check_etag(file.etag)
+
+
+def _check_etag(etag: str | None) -> None:
+    if etag is not None and not ETAG.fullmatch(etag):
+        raise ValueError("the ETag is malformed")
 
 
 def _load[T](path: Path, shape: type[T], check: Callable[[T], None]) -> T | None:

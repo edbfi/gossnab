@@ -11,20 +11,18 @@ from gossnab.catalog.holds import GeneralSnapshot, Rejection, accept
 
 
 class GeneralReader:
-    """Remembers since when a first document has been rejected (OFF-4)."""
+    """Remembers since when a first document has only been rejected for empty sections (OFF-4)."""
 
     def __init__(self) -> None:
-        self._rejected_since: datetime | None = None
+        self._empty_since: datetime | None = None
 
     def __call__(
         self, previous: GeneralSnapshot | None, body: bytes, etag: str | None, now: datetime
     ) -> GeneralSnapshot:
         """Return the new snapshot, or raise ValueError with the reason for a rejection."""
-        result = accept(
-            previous, split(body), etag=etag, now=now, rejected_since=self._rejected_since
-        )
+        result = accept(previous, split(body), etag=etag, now=now, empty_since=self._empty_since)
         if isinstance(result, Rejection):
-            self._rejected_since = self._rejected_since or now
+            self._empty_since = None if result.invalid else self._empty_since or now
             raise ValueError(result.reason)
         return result
 

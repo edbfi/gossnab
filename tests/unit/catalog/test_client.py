@@ -40,6 +40,7 @@ def test_cli_2_accepts(change: dict[str, object]) -> None:
 
 
 BAD_CHANGES: list[dict[str, object]] = [
+    {"default_reasoning_level": "high\x1c"},  # Python's strip() would remove it, CPA does not
     *(
         {name: value}
         for name in (

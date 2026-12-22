@@ -82,8 +82,12 @@ class Service:
                     for task in running:
                         _ = task.cancel()
                     _, late = await asyncio.wait(running, timeout=STOP_SECONDS)
-                    for task in late:
-                        logger.warning("%s did not stop in time", task.get_name())
+                    if late:
+                        names = ", ".join(sorted(task.get_name() for task in late))
+                        logger.warning("still waiting for %s", names)
+                        # Leaving would unlock the directory during a write. Granian ends the
+                        # process if this takes too long.
+                        _ = await asyncio.wait(late)
 
     def _snapshots(self) -> tuple[GeneralSnapshot | None, ClientSnapshot | None]:
         return self.general.snapshot, self.client.snapshot

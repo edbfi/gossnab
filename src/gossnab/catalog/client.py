@@ -7,7 +7,7 @@ from typing import Annotated
 import msgspec
 from msgspec import UNSET, Meta, Raw, Struct, UnsetType
 
-from gossnab.catalog.strict_json import check_spelling, decode
+from gossnab.catalog.strict_json import check_spelling, decode, trim
 
 type Text = Annotated[str, Meta(pattern=r"\S")]
 # CPA decodes these as floats, so 272000.0 is an integer to it.
@@ -59,14 +59,14 @@ def check_client_catalog(data: bytes) -> None:
     check_spelling(msgspec.convert(document, dict[str, object]), Catalog.__struct_fields__)
     slugs: set[str] = set()
     for template in catalog.models:
-        slug = template.slug.strip()
+        slug = trim(template.slug)
         if slug in slugs:
             raise ValueError(f"duplicate slug {slug!r}")
         slugs.add(slug)
         try:
             _check_template(template)
         except ValueError as error:
-            raise ValueError(f"{slug}: {error}") from None
+            raise ValueError(f"{slug!r}: {error}") from None
 
 
 def _number(text: str) -> float:
@@ -79,8 +79,8 @@ def _number(text: str) -> float:
 def _check_template(template: Template) -> None:
     if template.context_window > template.max_context_window:
         raise ValueError("context_window exceeds max_context_window")
-    efforts = [level.effort.strip() for level in template.supported_reasoning_levels]
+    efforts = [trim(level.effort) for level in template.supported_reasoning_levels]
     if len(set(efforts)) != len(efforts):
         raise ValueError("duplicate reasoning effort")
-    if template.default_reasoning_level.strip() not in efforts:
+    if trim(template.default_reasoning_level) not in efforts:
         raise ValueError("default_reasoning_level is not a supported level")
