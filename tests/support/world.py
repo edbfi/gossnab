@@ -149,6 +149,11 @@ def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
     asyncio.run(run())
 
 
+def stored(directory: Path) -> list[str]:
+    """Return the content of every file, the logs included."""
+    return [path.read_text() for path in directory.rglob("*") if path.is_file()]
+
+
 def key_path(directory: Path) -> Path:
     return directory.with_name(f"{directory.name}.key")
 

@@ -118,6 +118,8 @@ class Poller[S: Snapshot]:
             etag=validator,
         )
         now = self._clock.now()
+        size = "unchanged" if download is None else f"{len(download.body)} bytes"
+        logger.debug("%s: %s", self.source.name, size)
         if download is not None:
             # An ETag is only good for the host that issued it.
             etag = download.etag if url == self.source.url else None

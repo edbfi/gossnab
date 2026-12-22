@@ -3,21 +3,22 @@
 
 import json
 import logging
-import os
 from datetime import timedelta
-from pathlib import Path
 from unittest.mock import patch
 lazy from collections.abc import Awaitable, Callable
+lazy from pathlib import Path
 
 from litestar.testing import TestClient
 from tests.support.catalogs import general
 from tests.support.cpa import Account, FakeCpa
+from tests.support.world import stored, with_cpa
 from tests.unit.codex.samples import template
 lazy import pytest
-lazy from tests.support.world import World, with_cpa
+lazy from tests.support.world import World
 
 from gossnab.assembly.build import build
 from gossnab.catalog.client import check_client_catalog
+from gossnab.service.logs import TRACE
 from gossnab.service.problems import current_problems
 from gossnab.web.app import create_app
 
@@ -397,7 +398,7 @@ def test_the_first_pass_waits_for_its_sources(tmp_path: Path) -> None:
 def test_nothing_names_an_account(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    caplog.set_level(logging.DEBUG)
+    caplog.set_level(TRACE)
     monkeypatch.setenv("GOSSNAB_DATA_DIR", str(tmp_path))
 
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -416,7 +417,7 @@ def test_nothing_names_an_account(
             caplog.text,
             repr(world.service.codex and (world.service.codex.evidence, world.service.codex.error)),
         ]
-        shown += [path.read_text() for path in map(Path, os.scandir(tmp_path))]
+        shown += stored(tmp_path)
         assert any(NEW in text for text in shown)
         assert "status 401" in caplog.text  # why the account is incomplete
         for name in ("anna", "carla"):
@@ -439,3 +440,22 @@ def test_the_module_is_active_unless_it_is_switched_off(
         assert ("Codex module is active" in caplog.text) == enabled
 
     with_cpa(tmp_path, test)
+
+
+def test_the_log_does_not_name_a_model_that_is_withheld_for_an_identifier(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(TRACE)
+
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template("account-carla"))]
+        _ = await world.ask()
+        assert "account-carla" in world.served("codex-plus")
+        caplog.clear()
+        cpa.accounts.append(Account("carla", "pro"))
+        _ = await world.ask(180)
+        assert "account-carla" not in world.served("codex-plus")
+        assert "no longer added" in caplog.text
+        assert "carla" not in caplog.text
+
+    with_accounts(tmp_path, test)

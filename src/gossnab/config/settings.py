@@ -28,8 +28,15 @@ class Storage(Table, frozen=True, kw_only=True):
 
 
 class Log(Table, frozen=True, kw_only=True):
-    level: Literal["debug", "info", "warning", "error"] = "info"
+    level: Literal["trace", "debug", "info", "warn", "warning", "error", "critical"] = "info"
     format: Literal["text", "json"] = "text"
+    # Everything also goes to standard error.
+    file: bool = True
+    # Without it, a system tool such as logrotate may move the file.
+    rotate: bool = True
+    max_megabytes: Annotated[int, Meta(ge=1, le=1000)] = 1
+    # Including the one being written.
+    files: Annotated[int, Meta(ge=2, le=100)] = 3
 
 
 class Secret:

@@ -4,6 +4,7 @@
 import logging
 lazy from collections.abc import Awaitable, Callable
 
+from gossnab.service.logs import TRACE
 lazy from gossnab.service.clock import Clock
 
 FIRST_DELAY = 1.0
@@ -33,4 +34,5 @@ class Supervisor:
             else:
                 self.failing = False
                 delay = FIRST_DELAY
+            logger.log(TRACE, "%s: next step in %g seconds", self.name, wait)
             await self._clock.sleep(wait)

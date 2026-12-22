@@ -342,6 +342,6 @@ def test_the_key_is_never_shown(
         assert "hunter2" not in caplog.text
 
     with_cpa(tmp_path, test, key=key)
-    stored = [file.read_bytes() for file in tmp_path.iterdir()]
+    stored = [file.read_bytes() for file in tmp_path.rglob("*") if file.is_file()]
     assert stored
     assert not any(b"hunter2" in content for content in stored)

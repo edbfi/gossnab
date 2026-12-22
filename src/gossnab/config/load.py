@@ -101,6 +101,9 @@ def _override(tables: dict[str, object], environ: Mapping[str, str]) -> dict[str
         "GOSSNAB_CPA_KEY_FILE": ("cpa", "key_file", str),
         KEY_VARIABLE: ("cpa", "key", parse_key),
         "GOSSNAB_CODEX_ENABLED": ("codex", "enabled", _boolean),
+        "GOSSNAB_LOG_LEVEL": ("log", "level", str.lower),
+        "GOSSNAB_LOG_FILE": ("log", "file", _boolean),
+        "GOSSNAB_LOG_ROTATE": ("log", "rotate", _boolean),
     }
     origins: dict[str, str] = {}
     for variable, (table, key, parse) in variables.items():

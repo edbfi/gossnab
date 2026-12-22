@@ -70,7 +70,7 @@ flowchart LR
 
 - **Official wins.** Once a model's official entry arrives, Gossnab drops its own.
 - **Codex models depend on your plan,** so they are added only if your own accounts have them. This needs a [management key](#with-a-management-key).
-- **Failures are harmless.** If a source is down, Gossnab serves what it had. Added Codex models are withdrawn after a day in which CLIProxyAPI or an account of that plan gave no valid answer. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
+- **Failures are harmless.** If a source is down, Gossnab serves what it had. Added Codex models are withdrawn after a day in which CLIProxyAPI, or an account of that plan that is not paused, gave no valid answer. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
 
 ## With a management key
 
@@ -88,6 +88,22 @@ Pass the file with `uv run gossnab serve --config gossnab.toml`. The variables `
 - **Codex:** every three hours, CLIProxyAPI sends one read-only request per connected account to ask for its models. A restart does not make it ask sooner. Accounts that CLIProxyAPI has paused, for example after a rate limit, are left alone; the others of the plan then keep its models, but new ones wait. If an account stays paused, sign in again or remove it. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.
 
 If something does not arrive, look at `/status`.
+
+## Logs
+
+Gossnab logs to standard error and to `logs/gossnab.log` in its data directory. It keeps three files of about 1 MB each. These are the defaults:
+
+```toml
+[log]
+level = "info"      # trace, debug, info, warn, error or critical
+format = "text"     # or "json"
+file = true
+rotate = true       # false leaves rotation to a tool such as logrotate
+max_megabytes = 1
+files = 3
+```
+
+`GOSSNAB_LOG_LEVEL`, `GOSSNAB_LOG_FILE` and `GOSSNAB_LOG_ROTATE` do the same.
 
 ## Credits
 

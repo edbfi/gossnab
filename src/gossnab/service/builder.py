@@ -8,6 +8,8 @@ lazy from collections.abc import Callable
 lazy from datetime import datetime
 
 from gossnab.assembly.build import build
+from gossnab.assembly.report import added
+from gossnab.service.logs import TRACE
 from gossnab.service.publication import Publication, renew
 lazy from gossnab.assembly.build import Inputs
 lazy from gossnab.assembly.report import Report
@@ -65,6 +67,7 @@ class Builder:
             general=renew(previous.general, result.general, inputs.now),
             client=renew(previous.client, result.client, inputs.now),
         )
+        self._log_models(self.report, result.report)
         self.report = result.report
         self.failed = result.failure is not None
         self._deadline = result.deadline
@@ -74,8 +77,28 @@ class Builder:
         # Cleared last: a build that fails is still wanted.
         self._pending.clear()
 
+    def _log_models(self, before: Report | None, now: Report) -> None:
+        old, new = _names(before), _names(now)
+        if new - old:
+            logger.info("added: %s", ", ".join(sorted(new - old)))
+        gone = {name for name in old - new if not name.startswith("codex-")}
+        if gone:
+            logger.info("no longer added: %s", ", ".join(sorted(gone)))
+        if hidden := len(old - new - gone):
+            # Without names: one may be withheld just because it tells something about an account.
+            logger.info("no longer added: %d Codex entries", hidden)
+        if now.selection is not None and now.selection != (before and before.selection):
+            for section, rejections in now.selection.rejections.items():
+                for rejection in rejections:
+                    # An ID can be any text.
+                    logger.log(TRACE, "left out %s/%r: %s", section, rejection.id, rejection.reason)
+
     def _until_deadline(self) -> float:
         if self._deadline is None:
             return LONGEST_WAIT
         remaining = (self._deadline - self._clock.now()).total_seconds()
         return min(max(remaining, 0), LONGEST_WAIT)
+
+
+def _names(report: Report | None) -> set[str]:
+    return set() if report is None else {f"{line.section}/{line.id}" for line in added(report)}
