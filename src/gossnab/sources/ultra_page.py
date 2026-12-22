@@ -2,28 +2,24 @@
 """Turns Google's page about AI Ultra in other apps into the model IDs it confirms (6.5)."""
 
 import re
-from datetime import datetime, timedelta
-from typing import Annotated
+from datetime import timedelta
+from typing import Never
 lazy from collections.abc import Collection
 
-from msgspec import Meta, Struct
+from msgspec import Struct
 
 from gossnab.catalog.sections import GOOGLE_ID
 
+# How long a list confirms after its last successful check (ULT-3).
 VALIDITY = timedelta(days=7)
 # Used line by line, so that a stray backtick cannot pair up with one in a later line.
 CODE_SPAN = re.compile(r"(?<!`)(`++)([^`]+)\1(?!`)")
 
 
 class UltraSnapshot(Struct, frozen=True, kw_only=True):
-    """The confirmed IDs, sorted, and when the page last confirmed them.
-
-    Only the IDs are stored (STO-4). After a restart the 7 days start again (ULT-3), so the
-    stored IDs are loaded with the current time as `checked_at`.
-    """
+    """The confirmed IDs, sorted."""
 
     ids: tuple[str, ...]
-    checked_at: Annotated[datetime, Meta(tz=True)]
 
     @property
     def validator(self) -> None:
@@ -31,16 +27,12 @@ class UltraSnapshot(Struct, frozen=True, kw_only=True):
         return None
 
     @property
-    def expires_at(self) -> datetime:
-        """When the list stops confirming, which is a build deadline (ULT-3, ARC-2)."""
-        return self.checked_at + VALIDITY
-
-    def confirms(self, model_id: str, now: datetime) -> bool:
-        """Say whether Google's list still allows this model."""
-        return now < self.expires_at and model_id in self.ids
+    def holds(self) -> dict[str, Never]:
+        """Nothing: the page is accepted or rejected as a whole (ULT-2)."""
+        return {}
 
 
-def read_ultra_page(body: bytes, *, official: Collection[str], now: datetime) -> UltraSnapshot:
+def read_ultra_page(body: bytes, official: Collection[str]) -> UltraSnapshot:
     """Return what the page confirms, or raise ValueError if it is not the page we know (ULT-2).
 
     `official` holds the current official IDs of `google-ultra`.
@@ -53,4 +45,4 @@ def read_ultra_page(body: bytes, *, official: Collection[str], now: datetime) ->
     }
     if ids.isdisjoint(official):
         raise ValueError("the page names no official google-ultra model")
-    return UltraSnapshot(ids=tuple(sorted(ids)), checked_at=now)
+    return UltraSnapshot(ids=tuple(sorted(ids)))

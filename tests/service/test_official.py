@@ -2,86 +2,21 @@
 """The official catalogs from a fake upstream to the publication, without waiting."""
 
 import asyncio
-import json
 import os
 import threading
-from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
-from typing import cast
+from datetime import timedelta
 from unittest.mock import patch
-lazy from collections.abc import AsyncGenerator, Awaitable, Callable
 lazy from pathlib import Path
 
 import pytest
 from tests.support.catalogs import client, general
-from tests.support.upstream import Upstream, upstream
+from tests.support.world import World, scenario
 
-from gossnab.net.fetch import open_session
 from gossnab.service.clock import Clock
-from gossnab.service.lifecycle import Service
 from gossnab.service.problems import current_problems
-from gossnab.sources.table import Source
 from gossnab.storage.lock import DirectoryError, lock_directory
 from gossnab.storage.snapshots import load_general, save_general
 lazy from gossnab.catalog.holds import GeneralSnapshot
-
-
-class World:
-    """One service whose sources are checked when the test says so."""
-
-    def __init__(self, fake: Upstream, directory: Path) -> None:
-        self.fake: Upstream = fake
-        self.now: datetime = datetime(2026, 12, 1, tzinfo=UTC)
-        self.directory: Path = directory
-        self.service: Service = self.restart()
-
-    def restart(self, clock: Clock | None = None) -> Service:
-        def source(name: str) -> Source:
-            url = self.fake.url
-            return Source(
-                name=name,
-                url=f"{url}/primary/{name}",
-                mirror=f"{url}/mirror/{name}",
-                interval=300,
-                deadline=5,
-                max_bytes=1 << 20,
-            )
-
-        self.service = Service(
-            self.directory,
-            general=source("general"),
-            client=source("client"),
-            clock=clock or Clock(now=lambda: self.now, random=lambda: 0.5),
-        )
-        return self.service
-
-    async def check(self, minutes: int = 5) -> float:
-        self.now += timedelta(minutes=minutes)
-        async with open_session() as session:
-            wait = await self.service.general.check(session)
-            _ = await self.service.client.check(session)
-        self.service.builder.build()
-        return wait
-
-    def served(self, section: str) -> list[str]:
-        document = self.service.builder.publication.general
-        assert document is not None
-        sections = cast("dict[str, list[dict[str, str]]]", json.loads(document.body))
-        return [entry["id"] for entry in sections[section]]
-
-
-def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
-    @asynccontextmanager
-    async def world() -> AsyncGenerator[World]:
-        async with upstream() as fake:
-            fake.documents = {"/primary/general": general(), "/primary/client": client()}
-            yield World(fake, directory)
-
-    async def run() -> None:
-        async with world() as here:
-            await test(here)
-
-    asyncio.run(run())
 
 
 def test_example_6_a_duplicate_holds_one_section(tmp_path: Path) -> None:
@@ -150,7 +85,7 @@ def test_cli_1_a_rejected_document_does_not_bring_in_an_older_mirror(tmp_path: P
         for _ in range(4):
             _ = await world.check()
         assert world.service.builder.publication.client == served
-        assert world.service.client.error is not None
+        assert world.sources.client.error is not None
 
     scenario(test, tmp_path)
 
@@ -201,7 +136,7 @@ def test_sto_8_the_directory_stays_locked_until_a_write_is_done(tmp_path: Path) 
         save_general(directory, snapshot)
 
     async def test(world: World) -> None:
-        with patch("gossnab.service.lifecycle.save_general", slow):
+        with patch("gossnab.storage.snapshots.save_general", slow):
             service = world.restart(Clock())
 
         async def run() -> None:
@@ -231,10 +166,10 @@ def test_sto_6_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
             raise OSError
 
     async def test(world: World) -> None:
-        with patch("gossnab.service.lifecycle.save_general", save):
+        with patch("gossnab.storage.snapshots.save_general", save):
             _ = world.restart()
         _ = await world.check()
-        first = world.service.general.snapshot
+        first = world.sources.general.snapshot
         world.fake.documents["/primary/general"] = general(claude=["new"])
         _ = await world.check()
         assert current_problems(world.service) == ["storage_failed"]
@@ -256,7 +191,12 @@ def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> Non
         os.chmod(tmp_path, 0o700)
         _ = await world.check()
         assert not current_problems(world.service)
-        assert set(os.listdir(tmp_path)) == {"official-general.json", "official-client.json"}
+        assert set(os.listdir(tmp_path)) == {
+            "official-general.json",
+            "official-client.json",
+            "metadata.json",
+            "ultra.json",
+        }
 
     scenario(test, tmp_path)
 
@@ -274,7 +214,11 @@ def test_p_5_a_restart_during_an_outage_serves_the_snapshots(tmp_path: Path) -> 
         assert after.general.body == before.general.body
         assert after.client.body == before.client.body
         world.now += timedelta(hours=6, minutes=1)
-        assert current_problems(service) == ["official_stale"]
+        assert current_problems(service) == [
+            "official_stale",
+            "metadata_stale",
+            "ultra_page_stale",
+        ]
 
     scenario(test, tmp_path)
 

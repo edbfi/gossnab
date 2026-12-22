@@ -2,25 +2,48 @@
 """Answers `/status` (10.2)."""
 
 from importlib.metadata import version
+from typing import Protocol
+lazy from collections.abc import Mapping
+lazy from datetime import datetime
 
 from litestar import HttpMethod, route
 lazy from litestar.handlers import HTTPRouteHandler
 
+from gossnab.assembly.report import added, left_out
 from gossnab.service.problems import current_problems
-lazy from gossnab.catalog.client import ClientSnapshot
-lazy from gossnab.catalog.holds import GeneralSnapshot
 lazy from gossnab.service.lifecycle import Service
-lazy from gossnab.service.polling import Poller
 lazy from gossnab.service.publication import Document
+lazy from gossnab.sources.table import Source
 
 VERSION = version("gossnab")
+
+
+class Checked(Protocol):
+    """What this report needs of a poller, whatever it polls."""
+
+    source: Source
+    last_check: datetime | None
+    last_success: datetime | None
+    next_check: datetime | None
+    error: str | None
+
+
+class Held(Protocol):
+    @property
+    def reason(self) -> str: ...
+    @property
+    def since(self) -> datetime: ...
 
 
 def status_handler(service: Service) -> HTTPRouteHandler:
     @route("/status", http_method=[HttpMethod.GET, HttpMethod.HEAD], sync_to_thread=False)
     def status() -> dict[str, object]:
         publication = service.builder.publication
-        snapshot = service.general.snapshot
+        report = service.builder.report
+        sources = service.sources
+        general, metadata = sources.general.snapshot, sources.metadata.snapshot
+        pollers: list[Checked] = [sources.general, sources.client, sources.metadata, sources.ultra]
+        automatic = service.settings.sections.automatic
         return {
             "version": VERSION,
             "started_at": service.started_at,
@@ -29,14 +52,11 @@ def status_handler(service: Service) -> HTTPRouteHandler:
                 "general": _revision(publication.general),
                 "client": _revision(publication.client),
             },
-            "sources": {
-                poller.source.name: _source(poller) for poller in (service.general, service.client)
-            },
-            "held_sections": snapshot
-            and {
-                name: {"reason": hold.reason, "since": hold.since}
-                for name, hold in snapshot.holds.items()
-            },
+            "sources": {poller.source.name: _source(poller) for poller in pollers},
+            "held_sections": _held({} if general is None else general.holds),
+            "held_providers": _held({} if metadata is None else metadata.holds),
+            "added": [] if report is None else added(report),
+            "left_out": [] if report is None else left_out(report, automatic),
         }
 
     return status
@@ -46,7 +66,7 @@ def _revision(document: Document | None) -> dict[str, object] | None:
     return document and {"etag": document.etag, "changed_at": document.changed_at}
 
 
-def _source(poller: Poller[GeneralSnapshot] | Poller[ClientSnapshot]) -> dict[str, object]:
+def _source(poller: Checked) -> dict[str, object]:
     checked = "ok" if poller.last_success else "pending"
     return {
         "state": "failing" if poller.error else checked,
@@ -55,3 +75,7 @@ def _source(poller: Poller[GeneralSnapshot] | Poller[ClientSnapshot]) -> dict[st
         "next_check": poller.next_check,
         "error": poller.error,
     }
+
+
+def _held(holds: Mapping[str, Held]) -> dict[str, object]:
+    return {name: {"reason": hold.reason, "since": hold.since} for name, hold in holds.items()}

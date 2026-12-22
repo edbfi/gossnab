@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Checks against the real CPA image and live public data. Never required: a failure means the
+# outside world changed, and must not block a PR.
+name: Live
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "51 5 * * 0" }]   # weekly; minute unique per repo
+permissions: {}
+jobs:
+  live:
+    strategy: { fail-fast: false, matrix: { script: [contract, agreement] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - env: { SCRIPT: "${{ matrix.script }}" }
+        run: uv run --locked python "scripts/$SCRIPT.py"

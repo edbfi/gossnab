@@ -117,7 +117,7 @@ def test_adm_4_aliases_of_official_ids(candidate: str, official: str, alias: boo
     ("names", "best"),
     [
         (["claude-x-20261201", "claude-x", "claude-x-latest"], "claude-x"),
-        (["claude-x-20261201", "claude-x-latest"], "claude-x-latest"),
+        (["claude-x-20261201", "claude-x-20261115", "claude-x-latest"], "claude-x-20261201"),
         (["claude-x-20261201", "claude-x-20261215", "claude-x-20261101"], "claude-x-20261215"),
     ],
 )

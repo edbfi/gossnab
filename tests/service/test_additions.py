@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Added models from the sources to the publication, without waiting."""
+
+import asyncio
+import json
+import os
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal, cast
+from unittest.mock import patch
+lazy from pathlib import Path
+
+from msgspec import Raw, structs
+from tests.support.catalogs import general, metadata, model, ultra_page
+from tests.support.world import World, scenario
+lazy import pytest
+
+from gossnab.additions.entries import Addition, Official, build_addition
+from gossnab.assembly.report import left_out
+from gossnab.catalog.general import split
+from gossnab.cli.check import check
+from gossnab.net.fetch import open_session
+from gossnab.service.problems import current_problems
+lazy from gossnab.sources.models_dev import Record
+
+OFFICIAL = ["model-a", "model-b"]
+
+type Origin = Literal["metadata", "manual"]
+
+
+def entry(world: World, section: str, name: str) -> dict[str, object]:
+    document = world.service.builder.publication.general
+    assert document is not None
+    entries = cast("list[dict[str, object]]", json.loads(bytes(split(document.body)[section])))
+    return next(entry for entry in entries if entry["id"] == name)
+
+
+def reasons(world: World) -> dict[tuple[str, str], str]:
+    report = world.service.builder.report
+    assert report is not None
+    lines = left_out(report, world.service.settings.sections.automatic)
+    return {(line.section, line.id): line.reason for line in lines}
+
+
+def test_examples_1_and_2_an_addition_makes_way_for_the_official_entry(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
+        _ = await world.check()
+        assert world.served("claude") == [*OFFICIAL, "claude-example-6"]
+        assert entry(world, "claude", "claude-example-6")["thinking"] == {
+            "zero_allowed": False,
+            "dynamic_allowed": True,
+            "levels": ["low", "medium", "high", "max"],
+        }
+        world.fake.documents["/primary/general"] = general(claude=["claude-example-6"])
+        _ = await world.check()
+        assert entry(world, "claude", "claude-example-6") == {"id": "claude-example-6"}
+        assert reasons(world)["claude", "claude-example-6"] == "official"
+
+    scenario(test, tmp_path)
+
+
+def test_examples_21_and_22_the_ultra_page_decides_for_its_section(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        new = "gemini-example-5"
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
+        _ = await world.check()
+        assert [new in world.served(s) for s in ("gemini", "aistudio", "google-ultra")] == [
+            *(True, True, False)
+        ]
+        assert reasons(world)["google-ultra", new] == "not_confirmed"
+        world.fake.documents["/primary/ultra"] = ultra_page(new)
+        _ = await world.check()
+        assert new in world.served("google-ultra")
+
+    scenario(test, tmp_path)
+
+
+def test_ult_3_and_arc_2_a_confirmation_ends_after_7_days_without_any_poll(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        new = "gemini-example-5"
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
+        world.fake.documents["/primary/ultra"] = ultra_page(new)
+        _ = await world.check()
+        world.now += timedelta(days=7, seconds=-1)
+        world.service.builder.build()
+        assert new in world.served("google-ultra")
+        world.now += timedelta(seconds=1)
+        # Nothing has changed, so only the deadline makes this build happen.
+        _ = await asyncio.wait_for(world.service.builder.step(), 5)
+        assert new not in world.served("google-ultra")
+        assert new in world.served("gemini")
+
+    scenario(test, tmp_path)
+
+
+def test_arc_2_a_future_release_is_added_when_its_day_comes(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        future = model("claude-example-6", "2026-12-03")
+        world.fake.documents["/primary/metadata"] = metadata(anthropic=[future])
+        _ = await world.check()
+        assert world.served("claude") == OFFICIAL
+        assert reasons(world)["claude", "claude-example-6"] == "release_date"
+        world.now = datetime(2026, 12, 2, tzinfo=UTC)
+        _ = await asyncio.wait_for(world.service.builder.step(), 5)
+        assert world.served("claude") == [*OFFICIAL, "claude-example-6"]
+
+    scenario(test, tmp_path)
+
+
+def test_met_2_and_sto_1_additions_survive_an_outage_and_a_restart(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
+        _ = await world.check()
+        before = world.service.builder.publication.general
+        world.fake.documents["/primary/metadata"] = b'{"anthropic": {}}'
+        _ = await world.check()
+        assert world.service.builder.publication.general == before
+        snapshot = world.sources.metadata.snapshot
+        assert snapshot is not None
+        assert "anthropic" in snapshot.holds
+        world.fake.documents = {}
+        service = world.restart()
+        async with service.running():
+            after = service.builder.publication.general
+        assert after is not None and before is not None
+        assert after.body == before.body
+
+    scenario(test, tmp_path)
+
+
+def test_example_15_and_man_4_manual_models(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.configuration = """
+            [[models]]
+            section = "vertex"
+            id = "gemini-example-5"
+            from = "google"
+            [[models]]
+            section = "vertex"
+            id = "gemini-missing-5"
+            from = "google"
+            [[models]]
+            section = "claude"
+            id = "model-a"
+            entry = { context_length = 10, max_completion_tokens = 5 }
+        """
+        _ = world.restart()
+        world.fake.documents["/primary/metadata"] = metadata(google=[model("gemini-example-5")])
+        _ = await world.check()
+        assert world.served("vertex") == [*OFFICIAL, "gemini-example-5"]
+        assert reasons(world)["vertex", "gemini-missing-5"] == "not_found"
+        assert reasons(world)["claude", "model-a"] == "official"
+        assert not current_problems(world.service)
+
+    scenario(test, tmp_path)
+
+
+def test_mrg_4_a_faulty_addition_costs_only_itself(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        models = [model("claude-example-6"), model("claude-example-7")]
+        world.fake.documents["/primary/metadata"] = metadata(anthropic=models)
+
+        def breaking(section: str, record: Record, *args: Official, **origin: Origin) -> Addition:
+            addition = build_addition(section, record, *args, **origin)
+            bad = record.id == "claude-example-6"
+            return structs.replace(addition, entry=Raw(b'{"id": 6}')) if bad else addition
+
+        with patch("gossnab.additions.selection.build_addition", breaking):
+            _ = await world.check()
+        assert world.served("claude") == [*OFFICIAL, "claude-example-7"]
+        assert reasons(world)["claude", "claude-example-6"].startswith("faulty: ")
+
+    scenario(test, tmp_path)
+
+
+def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        with patch("gossnab.additions.selection.build_manual", side_effect=ZeroDivisionError):
+            world.configuration = (
+                '[[models]]\nsection = "claude"\nid = "x"\n'
+                "entry = { context_length = 10, max_completion_tokens = 5 }\n"
+            )
+            _ = world.restart()
+            _ = await world.check()
+            assert world.served("claude") == OFFICIAL
+            assert current_problems(world.service) == ["build_failed"]
+        _ = await world.check()
+        assert world.served("claude") == [*OFFICIAL, "x"]
+        assert not current_problems(world.service)
+
+    scenario(test, tmp_path)
+
+
+def test_ult_2_the_page_is_judged_once_there_is_an_official_catalog(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        async with open_session() as session:
+            assert await world.sources.check_ultra(session) < 60
+        assert not world.fake.requests
+
+    scenario(test, tmp_path)
+
+
+def test_11_1_check_prints_the_result_and_stores_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def test(world: World) -> None:
+        released = date.today().isoformat()
+        world.fake.documents["/primary/metadata"] = metadata(
+            google=[model("gemini-example-5", released), model("gemini-example-tts", released)]
+        )
+        settings, table = world.service.settings, world.table
+        assert await asyncio.to_thread(check, settings, table)
+        assert os.listdir(tmp_path) == []
+        world.fake.documents.clear()
+        assert not await asyncio.to_thread(check, settings, table)
+
+    scenario(test, tmp_path)
+    output = capsys.readouterr().out
+    assert f"gemini\n  + gemini-example-5: metadata, released {date.today()}" in output
+    assert "  - gemini-example-tts: id_pattern" in output
+    assert "general: unexpected HTTP status 500" in output

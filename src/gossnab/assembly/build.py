@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""One build and its fallback (P-4, MRG-3, MRG-4)."""
+
+lazy from collections.abc import Mapping
+lazy from datetime import datetime
+
+from msgspec import Raw, Struct
+
+from gossnab.additions.selection import Selection, select_additions
+from gossnab.assembly.merge import append
+from gossnab.assembly.report import Faulty, Report
+from gossnab.catalog.general import assemble, check_sections, section_ids, split
+lazy from gossnab.additions.entries import Addition
+lazy from gossnab.catalog.client import ClientSnapshot
+lazy from gossnab.catalog.holds import GeneralSnapshot
+lazy from gossnab.config.settings import AutomaticSection, ManualModel
+lazy from gossnab.sources.models_dev import MetadataSnapshot, Provider
+
+
+class Confirmation(Struct, frozen=True, kw_only=True):
+    """What Google's Ultra page listed, and until when that counts (ULT-3)."""
+
+    ids: tuple[str, ...]
+    until: datetime
+
+
+class Inputs(Struct, frozen=True, kw_only=True):
+    """Everything a build depends on."""
+
+    now: datetime
+    general: GeneralSnapshot
+    client: ClientSnapshot | None
+    metadata: MetadataSnapshot | None
+    confirmation: Confirmation | None
+    sections: Mapping[str, AutomaticSection]
+    models: tuple[ManualModel, ...]
+
+
+class Build(Struct, frozen=True, kw_only=True):
+    general: bytes
+    client: bytes | None
+    report: Report
+    # When the same inputs would give another result (ARC-2).
+    deadline: datetime | None
+    # Why there are no additions, if they had to be left out.
+    failure: Exception | None = None
+
+
+def build(inputs: Inputs) -> Build:
+    """Build with additions, or without any if that goes wrong; raise if even that fails."""
+    try:
+        return _with_additions(inputs)
+    except Exception as error:  # an unforeseen one must not cost the official data either (P-2)
+        return Build(
+            general=_checked(inputs.general.sections),
+            client=_client(inputs),
+            report=Report(selection=None, faulty=()),
+            deadline=None,
+            failure=error,
+        )
+
+
+def _with_additions(inputs: Inputs) -> Build:
+    providers: Mapping[str, Provider] = inputs.metadata.providers if inputs.metadata else {}
+    confirmation = inputs.confirmation
+    if confirmation is not None and inputs.now >= confirmation.until:
+        confirmation = None
+    selection = select_additions(
+        inputs.general.sections,
+        {name: provider.records for name, provider in providers.items()},
+        {name: [s.id for s in provider.skipped] for name, provider in providers.items()},
+        sections=inputs.sections,
+        models=inputs.models,
+        confirmed=None if confirmation is None else confirmation.ids,
+        now=inputs.now,
+    )
+    sound, faulty = _sort_out(selection)
+    entries = {name: [addition.entry for addition in added] for name, added in sound.items()}
+    deadlines = [selection.next_release, None if confirmation is None else confirmation.until]
+    return Build(
+        general=_checked(append(inputs.general.sections, entries)),
+        client=_client(inputs),
+        report=Report(selection=selection, faulty=faulty),
+        deadline=min((deadline for deadline in deadlines if deadline is not None), default=None),
+    )
+
+
+def _sort_out(selection: Selection) -> tuple[dict[str, list[Addition]], tuple[Faulty, ...]]:
+    """Check every addition on its own, so that a faulty one costs only itself (MRG-4)."""
+    sound: dict[str, list[Addition]] = {}
+    faulty: list[Faulty] = []
+    for name, additions in selection.additions.items():
+        for addition in additions:
+            try:
+                _ = section_ids(Raw(b"[" + bytes(addition.entry) + b"]"))
+            except ValueError as error:
+                faulty.append(Faulty(section=name, addition=addition, reason=str(error)))
+            else:
+                sound.setdefault(name, []).append(addition)
+    return sound, tuple(faulty)
+
+
+def _checked(sections: Mapping[str, Raw]) -> bytes:
+    """Return the document if it passes what official input has to pass (MRG-3)."""
+    body = assemble(sections)
+    check_sections(split(body))
+    return body
+
+
+def _client(inputs: Inputs) -> bytes | None:
+    return None if inputs.client is None else bytes(inputs.client.document)

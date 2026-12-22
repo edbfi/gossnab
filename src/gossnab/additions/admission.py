@@ -136,8 +136,9 @@ def _aliases(candidates: Collection[str], official: Collection[str]) -> set[str]
     aliases: set[str] = set()
     for undated, group in names.items():
         if undated not in taken:
-            # Without a plain name, "-latest" sorts last, and otherwise the newest date does.
-            group.remove(undated if undated in group else max(group))
+            # Without a plain name the newest date is kept, as "-latest" can change its meaning.
+            dated = [name for name in group if not name.endswith("-latest")]
+            group.remove(undated if undated in group else max(dated or group))
         aliases |= group
     return aliases
 
