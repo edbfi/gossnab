@@ -81,6 +81,13 @@ class World:
         self.service.builder.build()
         return wait
 
+    async def notify(self, minutes: float = 0) -> float:
+        """Let the notifier act once after these minutes; return its next wait in seconds."""
+        self.now += timedelta(minutes=minutes)
+        assert self.service.notifier is not None
+        async with asyncio.timeout(5), open_session() as session:
+            return await self.service.notifier.step(session)
+
     def served(self, section: str) -> list[str]:
         document = self.service.builder.publication.general
         assert document is not None

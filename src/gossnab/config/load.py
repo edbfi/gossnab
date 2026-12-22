@@ -13,6 +13,7 @@ import msgspec
 
 from gossnab.catalog.sections import AUTOMATIC, CODEX, PROVIDERS
 from gossnab.catalog.strict_json import trim
+from gossnab.config.keys import parse_key
 from gossnab.config.settings import (
     AutomaticSection,
     Codex,
@@ -98,7 +99,7 @@ def _override(tables: dict[str, object], environ: Mapping[str, str]) -> dict[str
         "GOSSNAB_DATA_DIR": ("storage", "directory", str),
         "GOSSNAB_CPA_URL": ("cpa", "url", str),
         "GOSSNAB_CPA_KEY_FILE": ("cpa", "key_file", str),
-        KEY_VARIABLE: ("cpa", "key", _key),
+        KEY_VARIABLE: ("cpa", "key", parse_key),
         "GOSSNAB_CODEX_ENABLED": ("codex", "enabled", _boolean),
     }
     origins: dict[str, str] = {}
@@ -125,13 +126,6 @@ def _boolean(text: str) -> bool:
         return {"true": True, "false": False}[text.lower()]
     except KeyError:
         raise ValueError("must be true or false") from None
-
-
-def _key(text: str) -> Secret:
-    key = text.removesuffix("\n").removesuffix("\r")
-    if not key.strip() or not key.isprintable():
-        raise ValueError("must be a single non-empty line of printable characters")
-    return Secret(key)
 
 
 def _decode(target: type, value: object) -> object:

@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Downloads one document within fixed bounds (SRC-1 to SRC-3, SRC-6)."""
+"""Sends one request within fixed bounds (SRC-1 to SRC-3, SRC-6)."""
 
 import asyncio
 import re
 import zlib
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from importlib.metadata import version
+lazy from collections.abc import AsyncGenerator, Callable
 
 import aiohttp
 from msgspec import Struct
 
 from gossnab.net.retry import parse_retry_after
+lazy from gossnab.config.settings import Secret
 
 type Session = aiohttp.ClientSession
 
@@ -21,6 +24,11 @@ DAMAGED = "damaged or incomplete answer"
 class Download(Struct, frozen=True, kw_only=True):
     body: bytes
     etag: str | None
+
+
+class Answer(Struct, frozen=True, kw_only=True):
+    status: int
+    body: bytes
 
 
 class FetchError(Exception):
@@ -51,16 +59,60 @@ async def fetch(
     `deadline` is in seconds and covers everything; `max_bytes` counts decompressed bytes.
     """
     headers = {} if etag is None else {"If-None-Match": etag}
+    async with _request(session, "GET", url, headers=headers, deadline=deadline) as response:
+        if response.status == 304 and etag is not None:
+            return None
+        _check_status(response)
+        body = await _read(response, max_bytes)
+        return Download(body=body, etag=_etag(response))
+
+
+async def call(
+    session: Session,
+    method: str,
+    url: str,
+    *,
+    token: Secret,
+    json: bytes | None,
+    deadline: float,
+    max_bytes: int,
+    check: Callable[[int], None],
+) -> Answer:
+    """Send an authorised request and return the answer, whatever its status; raise FetchError.
+
+    `check` sees the status before the body is read, so what it raises does not depend on the body.
+    """
+    headers = {"Authorization": f"Bearer {token.reveal()}"}
+    if json is not None:
+        headers["Content-Type"] = "application/json"
+    async with _request(
+        session, method, url, headers=headers, deadline=deadline, body=json
+    ) as response:
+        check(response.status)
+        if 300 <= response.status < 400:
+            raise FetchError(f"unexpected HTTP status {response.status}")
+        return Answer(status=response.status, body=await _read(response, max_bytes))
+
+
+@asynccontextmanager
+async def _request(
+    session: Session,
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str],
+    deadline: float,
+    body: bytes | None = None,
+) -> AsyncGenerator[aiohttp.ClientResponse]:
+    """Keep the deadline until the caller has read the answer, and explain what went wrong."""
     try:
         async with (
             asyncio.timeout(deadline),
-            session.get(url, headers=headers, allow_redirects=False) as response,
+            session.request(
+                method, url, headers=headers, data=body, allow_redirects=False
+            ) as response,
         ):
-            if response.status == 304 and etag is not None:
-                return None
-            _check_status(response)
-            body = await _read(response, max_bytes)
-            return Download(body=body, etag=_etag(response))
+            yield response
     except TimeoutError:
         raise FetchError(f"no complete answer within {deadline:g} seconds") from None
     except aiohttp.ClientError as error:

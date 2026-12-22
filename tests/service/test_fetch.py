@@ -7,12 +7,13 @@ from contextlib import asynccontextmanager, closing, suppress
 from email.parser import BytesHeaderParser
 from importlib.metadata import version
 from typing import cast
-lazy from collections.abc import AsyncGenerator, Iterable
+lazy from collections.abc import AsyncGenerator, Callable, Iterable
 lazy from email.message import Message
 
 import pytest
 
-from gossnab.net.fetch import Download, FetchError, fetch, open_session
+from gossnab.config.settings import Secret
+from gossnab.net.fetch import Answer, Download, FetchError, call, fetch, open_session
 
 MIB = 1 << 20
 GZIP = "Content-Encoding: gzip"
@@ -222,3 +223,60 @@ def test_12_1_connection_failures_do_not_quote_the_url() -> None:
 
     with pytest.raises(FetchError, match=r"^connection failed$"):
         asyncio.run(run())
+
+
+def post(
+    *answers: bytes, body: bytes | None = b"{}", check: Callable[[int], None] = lambda _: None
+) -> tuple[Answer | str, list[Message]]:
+    """Send one authorised request; return the answer or the error, and what was received."""
+
+    async def run() -> tuple[Answer | str, list[Message]]:
+        async with (
+            asyncio.timeout(8),
+            upstream(*([answer] for answer in answers)) as (address, requests),
+            open_session() as session,
+        ):
+            try:
+                result = await call(
+                    session,
+                    "POST",
+                    f"http://{address}/",
+                    token=Secret("hunter2"),
+                    json=body,
+                    deadline=5,
+                    max_bytes=100,
+                    check=check,
+                )
+            except FetchError as error:
+                return str(error), requests
+            return result, requests
+
+    return asyncio.run(run())
+
+
+@pytest.mark.parametrize("body", [None, b"{}"])
+def test_appendix_a_requests_are_authorised(body: bytes | None) -> None:
+    result, [request] = post(answer(b"[]", status="502 Bad Gateway"), body=body)
+    assert result == Answer(status=502, body=b"[]")
+    assert request["Authorization"] == "Bearer hunter2"
+    assert int(request["Content-Length"]) == len(body or b"")
+
+
+@pytest.mark.parametrize("status", ["302 Found", "307 Temporary Redirect"])
+def test_12_1_a_redirect_does_not_carry_the_key_elsewhere(status: str) -> None:
+    redirect = answer(b"", "Location: /elsewhere", status=status)
+    result, requests = post(redirect, answer(b"{}"))
+    assert result == f"unexpected HTTP status {status[:3]}"
+    assert len(requests) == 1
+
+
+def test_src_8_answers_are_capped() -> None:
+    result, _ = post(answer(bytes(101)))
+    assert result == "larger than 100 bytes"
+
+
+def test_key_1_the_status_counts_even_if_the_body_is_damaged() -> None:
+    seen: list[int] = []
+    result, _ = post(answer(b"x", GZIP, status="401 Unauthorized"), check=seen.append)
+    assert seen == [401]
+    assert result == "damaged or incomplete answer"

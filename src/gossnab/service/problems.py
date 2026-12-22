@@ -34,4 +34,12 @@ def current_problems(service: Service) -> list[str]:
         "build_failed": service.builder.failed,
         "task_failing": any(task.failing for task in service.tasks),
     }
-    return problems + [code for code, applies in others.items() if applies]
+    problems += [code for code, applies in others.items() if applies]
+    return problems + _management_problems(service)
+
+
+def _management_problems(service: Service) -> list[str]:
+    trouble = service.management and service.management.trouble
+    result = service.notifier and service.notifier.result
+    codes = [trouble and trouble.code, result and result.problem]
+    return list(dict.fromkeys(code for code in codes if code))
