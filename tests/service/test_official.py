@@ -196,6 +196,7 @@ def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> Non
             "official-client.json",
             "metadata.json",
             "ultra.json",
+            "codex-version.json",
         }
 
     scenario(test, tmp_path)

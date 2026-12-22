@@ -9,6 +9,7 @@ lazy from collections.abc import Callable, Mapping
 
 from gossnab.net.fetch import FetchError, fetch
 from gossnab.net.retry import LONGEST_RETRY_AFTER, next_wait
+from gossnab.service.saving import Saver
 lazy from gossnab.net.fetch import Session
 lazy from gossnab.service.clock import Clock
 lazy from gossnab.sources.table import Source
@@ -50,16 +51,14 @@ class Poller[S: Snapshot]:
         clock: Clock,
     ) -> None:
         self.source: Source = source
+        self.saver: Saver[S] = Saver(source.name, save)
         self.snapshot: S | None = None
         self.last_check: datetime | None = None
         self.last_success: datetime | None = None
         self.next_check: datetime | None = None
         self.error: str | None = None
-        self.storage_failed: bool = False
         self._read: Read[S] = reader()
         self._read_mirror: Read[S] = reader()
-        self._save: Callable[[S], None] = save
-        self._saved: S | None = None
         self._changed: Callable[[], None] = changed
         self._clock: Clock = clock
         self._failures: int = 0
@@ -68,7 +67,8 @@ class Poller[S: Snapshot]:
 
     def restore(self, snapshot: S | None) -> None:
         """Start from what an earlier run saved."""
-        self.snapshot = self._saved = snapshot
+        self.snapshot = snapshot
+        self.saver.loaded(snapshot)
 
     async def check(self, session: Session) -> float:
         """Check the source once; return the seconds until the next check."""
@@ -88,7 +88,7 @@ class Poller[S: Snapshot]:
         else:
             self._failures = self._unreachable = 0
             self.error = None
-        await self._store()
+        await self.saver.store(self.snapshot)
         wait = next_wait(self._failures, self.source.interval, retry_after, self._clock.random())
         self.next_check = self._clock.now() + timedelta(seconds=wait)
         return wait
@@ -138,30 +138,3 @@ class Poller[S: Snapshot]:
             logger.warning("%s: keeping the previous %s: %s", self.source.name, name, reason)
         for name in before.keys() - snapshot.holds.keys():
             logger.info("%s: %s is up to date again", self.source.name, name)
-
-    async def _store(self) -> None:
-        """Save a changed snapshot; one that could not be saved is tried again (STO-4, STO-6)."""
-        snapshot = self.snapshot
-        if snapshot is None or snapshot == self._saved:
-            return
-        saving = asyncio.create_task(asyncio.to_thread(self._save, snapshot))
-        try:
-            # The thread goes on after a cancellation, and the directory must stay locked until
-            # it is done (STO-8).
-            _ = await asyncio.wait([saving])
-        except asyncio.CancelledError:
-            _ = await asyncio.wait([saving])
-            raise
-        finally:
-            self._saved = snapshot if self._succeeded(saving) else None
-
-    def _succeeded(self, saving: asyncio.Task[None]) -> bool:
-        """Report a failed write, after which the file may hold either revision."""
-        try:
-            saving.result()
-        except OSError as error:
-            self.storage_failed = True
-            logger.warning("%s: cannot save the snapshot: %s", self.source.name, error.strerror)
-        else:
-            self.storage_failed = False
-        return not self.storage_failed

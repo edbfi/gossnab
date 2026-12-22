@@ -10,6 +10,7 @@ from litestar import HttpMethod, route
 lazy from litestar.handlers import HTTPRouteHandler
 
 from gossnab.assembly.report import added, left_out
+from gossnab.codex.evidence import live_tiers
 from gossnab.service.problems import current_problems
 lazy from gossnab.service.lifecycle import Service
 lazy from gossnab.service.publication import Document
@@ -43,6 +44,8 @@ def status_handler(service: Service) -> HTTPRouteHandler:
         sources = service.sources
         general, metadata = sources.general.snapshot, sources.metadata.snapshot
         pollers: list[Checked] = [sources.general, sources.client, sources.metadata, sources.ultra]
+        if service.codex is not None and service.codex.asks_npm:
+            pollers.append(sources.codex_version)
         automatic = service.settings.sections.automatic
         return {
             "version": VERSION,
@@ -56,6 +59,7 @@ def status_handler(service: Service) -> HTTPRouteHandler:
             "held_sections": _held({} if general is None else general.holds),
             "held_providers": _held({} if metadata is None else metadata.holds),
             "management": _management(service),
+            "codex": _codex(service),
             "added": [] if report is None else added(report),
             "left_out": [] if report is None else left_out(report, automatic),
         }
@@ -80,6 +84,23 @@ def _source(poller: Checked) -> dict[str, object]:
 
 def _held(holds: Mapping[str, Held]) -> dict[str, object]:
     return {name: {"reason": hold.reason, "since": hold.since} for name, hold in holds.items()}
+
+
+def _codex(service: Service) -> dict[str, object]:
+    module = service.codex
+    if module is None:
+        return {"state": "inactive"}
+    checked = "pending" if module.last_pass is None else "ok"
+    tiers = live_tiers(module.evidence, service.clock.now()).values()
+    return {
+        "state": "failing" if module.error else checked,
+        "error": module.error,
+        "client_version": module.version,
+        "last_pass": module.last_pass,
+        "next_pass": module.next_pass,
+        # Not for each tier, as that would tell which plans the accounts have.
+        "evidence_until": min((tier.until for tier in tiers), default=None),
+    }
 
 
 def _management(service: Service) -> dict[str, object]:

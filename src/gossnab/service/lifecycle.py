@@ -8,10 +8,12 @@ from functools import partial
 lazy from collections.abc import AsyncGenerator
 lazy from datetime import datetime
 
+from gossnab.codex.accounts import is_active
 from gossnab.cpa.client import Management
 from gossnab.net.fetch import open_session
 from gossnab.service.builder import Builder
 from gossnab.service.clock import Clock
+from gossnab.service.codex import CodexModule
 from gossnab.service.notifier import Notifier
 from gossnab.service.sources import Sources, Table
 from gossnab.service.supervisor import Supervisor
@@ -44,12 +46,11 @@ class Service:
         self.notifier: Notifier | None = self.management and Notifier(
             self.management,
             ready=self._first_polls_published,
-            # With [cpa], the Codex module is active unless it is switched off (8).
-            client_catalog=settings.codex.enabled,
+            client_catalog=is_active(settings),
             clock=self.clock,
         )
         self.builder: Builder = Builder(
-            lambda: self.sources.inputs(settings),
+            lambda: self.sources.inputs(settings, self.codex and self.codex.evidence),
             self.clock,
             published=self.notifier.published if self.notifier else lambda: None,
         )
@@ -59,12 +60,30 @@ class Service:
             changed=self.builder.request,
             clock=self.clock,
         )
+        self.codex: CodexModule | None = None
+        if self.management is not None and is_active(settings) and store:
+            self.codex = CodexModule(
+                self.management,
+                self.sources,
+                settings.storage.directory,
+                configured_version=settings.codex.client_version,
+                changed=self.builder.request,
+                clock=self.clock,
+            )
         self.tasks: list[Supervisor] = []
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None]:
         with lock_directory(self.settings.storage.directory):
             self.sources.restore()
+            if self.codex is not None:
+                self.codex.restore()
+                logger.info(
+                    "the Codex module is active: it asks every connected account for its models "
+                    + "once an hour; [codex] enabled = false switches it off"
+                )
+            else:
+                logger.info("the Codex module is not active")
             # Serve what an earlier run saved before asking anyone.
             self.builder.build()
             async with open_session() as session:
@@ -103,6 +122,11 @@ class Service:
             sources.ultra.source.name: partial(sources.check_ultra, session),
             "builder": self.builder.step,
         }
+        if self.codex is not None:
+            if self.codex.asks_npm:
+                version = sources.codex_version
+                steps[version.source.name] = partial(version.check, session)
+            steps["codex"] = partial(self.codex.step, session)
         if self.notifier is not None:
             steps["reload"] = partial(self.notifier.step, session)
         return [Supervisor(name, step, self.clock) for name, step in steps.items()]
@@ -112,10 +136,19 @@ class Service:
         sources = self.sources
         # A poll that ended in an unexpected error has failed too.
         broken = {task.name for task in self.tasks if task.failing}
-        polled = all(
-            poller.next_check is not None or poller.source.name in broken
-            for poller in (sources.general, sources.client, sources.metadata, sources.ultra)
+        polled = {
+            poller.source.name: poller.next_check is not None or poller.source.name in broken
+            for poller in (
+                sources.general,
+                sources.client,
+                sources.metadata,
+                sources.ultra,
+                sources.codex_version,
+            )
+        }
+        if sources.general.snapshot is None:
             # The Ultra page is not polled before there is an official catalog.
-            if poller is not sources.ultra or sources.general.snapshot is not None
-        )
-        return polled and not self.builder.pending
+            del polled[sources.ultra.source.name]
+        if self.codex is None or not self.codex.asks_npm:
+            del polled[sources.codex_version.source.name]
+        return all(polled.values()) and not self.builder.pending

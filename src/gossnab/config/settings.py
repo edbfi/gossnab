@@ -56,7 +56,7 @@ class Cpa(Table, frozen=True, kw_only=True):
 
 class Codex(Table, frozen=True, kw_only=True):
     enabled: bool = True
-    # The version goes into a URL and headers (CDX-14).
+    # The version goes into a URL (CDX-14).
     client_version: Annotated[str, Meta(pattern=r"^(auto|[0-9]+\.[0-9]+\.[0-9]+)\Z")] = "auto"
 
 

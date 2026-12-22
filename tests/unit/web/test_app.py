@@ -24,7 +24,9 @@ CATALOG = b'{ "claude": [] }'
 def service(tmp_path: Path) -> Service:
     # Nothing listens there, so the service keeps what a test publishes.
     nowhere = Source(name="x", url="http://127.0.0.1:9", interval=300, deadline=5, max_bytes=1)
-    table = Table(general=nowhere, client=nowhere, metadata=nowhere, ultra=nowhere)
+    table = Table(
+        general=nowhere, client=nowhere, metadata=nowhere, ultra=nowhere, codex_version=nowhere
+    )
     return Service(load_settings({"GOSSNAB_DATA_DIR": str(tmp_path / "data")}), table=table)
 
 
@@ -94,6 +96,6 @@ def test_10_1_health_follows_the_general_catalog(
     publish(service)
     ready = b'{"status":"ok","general":true,"client":true,"problems":[]}'
     assert http.get("/health").content == ready
-    service.sources.general.storage_failed = True
+    service.sources.general.saver.failed = True
     degraded = http.get("/health")
     assert (degraded.status_code, degraded.json()["status"]) == (200, "degraded")

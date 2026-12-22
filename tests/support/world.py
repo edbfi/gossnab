@@ -10,6 +10,7 @@ lazy from collections.abc import AsyncGenerator, Awaitable, Callable
 lazy from pathlib import Path
 
 from tests.support.catalogs import client, general, metadata, ultra_page
+from tests.support.cpa import FakeCpa, fake_cpa
 from tests.support.upstream import Upstream, upstream
 
 from gossnab.config.load import load_settings
@@ -65,6 +66,7 @@ class World:
             client=self._source("client"),
             metadata=self._source("metadata", mirror=False),
             ultra=self._source("ultra", mirror=False),
+            codex_version=self._source("codex-version", mirror=False),
         )
 
     @property
@@ -89,6 +91,7 @@ class World:
             _ = await self.sources.client.check(session)
             _ = await self.sources.metadata.check(session)
             _ = await self.sources.check_ultra(session)
+            _ = await self.sources.codex_version.check(session)
         self.service.builder.build()
         return wait
 
@@ -102,6 +105,22 @@ class World:
         assert self.service.notifier is not None
         async with asyncio.timeout(5), open_session() as session:
             return await self.service.notifier.step(session)
+
+    async def ask(self, minutes: float = 0) -> float:
+        """Let the Codex module make one pass after these minutes, and build; return its wait."""
+        self.now += timedelta(minutes=minutes)
+        assert self.service.codex is not None
+        async with asyncio.timeout(5), open_session() as session:
+            wait = await self.service.codex.step(session)
+        self.service.builder.build()
+        return wait
+
+    def templates(self) -> list[str]:
+        """Return the slugs in the client catalog."""
+        document = self.service.builder.publication.client
+        assert document is not None
+        catalog = cast("dict[str, list[dict[str, str]]]", json.loads(document.body))
+        return [template["slug"] for template in catalog["models"]]
 
     def served(self, section: str) -> list[str]:
         document = self.service.builder.publication.general
@@ -119,6 +138,7 @@ def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
                 "/primary/client": client(),
                 "/primary/metadata": metadata(),
                 "/primary/ultra": ultra_page(),
+                "/primary/codex-version": b'{"version": "1.2.3"}',
             }
             yield World(fake, directory)
 
@@ -127,3 +147,24 @@ def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
             await test(here)
 
     asyncio.run(run())
+
+
+def key_path(directory: Path) -> Path:
+    return directory.with_name(f"{directory.name}.key")
+
+
+def with_cpa(
+    directory: Path, test: Callable[[World, FakeCpa], Awaitable[None]], key: str | None = "right"
+) -> None:
+    """Run a scenario with [cpa] configured and this key in its file."""
+    key_file = key_path(directory)
+    if key is not None:
+        _ = key_file.write_text(key)
+
+    async def run(world: World) -> None:
+        async with fake_cpa() as cpa:
+            world.configuration = f'[cpa]\nurl = "{cpa.url}"\nkey_file = "{key_file}"\n'
+            _ = world.restart()
+            await test(world, cpa)
+
+    scenario(run, directory)

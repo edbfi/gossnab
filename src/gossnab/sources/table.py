@@ -46,3 +46,10 @@ ULTRA_PAGE = Source(
     deadline=25,
     max_bytes=MIB,
 )
+CODEX_VERSION = Source(
+    name="codex-version",
+    url="https://registry.npmjs.org/@openai%2fcodex/latest",
+    interval=3600,
+    deadline=15,
+    max_bytes=MIB,
+)

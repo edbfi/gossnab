@@ -9,6 +9,7 @@ from msgspec import Struct
 
 lazy from gossnab.additions.entries import Addition
 lazy from gossnab.additions.selection import Selection
+lazy from gossnab.codex.selection import CodexSelection
 lazy from gossnab.config.settings import AutomaticSection
 
 
@@ -24,23 +25,25 @@ class Report(Struct, frozen=True, kw_only=True):
     # None without an official general catalog, or if the build failed with additions.
     selection: Selection | None
     faulty: tuple[Faulty, ...]
+    codex: CodexSelection
 
 
 class Added(Struct, frozen=True, kw_only=True):
     section: str
     id: str
-    origin: Literal["metadata", "manual"]
-    donor: str | None
-    released: date | None
-    notes: tuple[str, ...]
+    origin: Literal["metadata", "manual", "codex"]
+    donor: str | None = None
+    released: date | None = None
+    notes: tuple[str, ...] = ()
 
 
 class LeftOut(Struct, frozen=True, kw_only=True):
     """A model that is not added. Manual ones are always listed."""
 
     section: str
-    id: str
-    origin: Literal["metadata", "manual"]
+    # None if even the name could tell something about an account (CDX-16).
+    id: str | None
+    origin: Literal["metadata", "manual", "codex"]
     reason: str
     released: date | None = None
 
@@ -50,17 +53,24 @@ def added(report: Report) -> list[Added]:
         return []
     faulty = {(fault.section, fault.addition.id) for fault in report.faulty}
     return [
-        Added(
-            section=name,
-            id=addition.id,
-            origin=addition.origin,
-            donor=addition.donor,
-            released=addition.released,
-            notes=addition.notes,
-        )
-        for name, additions in report.selection.additions.items()
-        for addition in additions
-        if (name, addition.id) not in faulty
+        *(
+            Added(
+                section=name,
+                id=addition.id,
+                origin=addition.origin,
+                donor=addition.donor,
+                released=addition.released,
+                notes=addition.notes,
+            )
+            for name, additions in report.selection.additions.items()
+            for addition in additions
+            if (name, addition.id) not in faulty
+        ),
+        *(
+            Added(section=name, id=addition.id, origin="codex")
+            for name, additions in report.codex.additions.items()
+            for addition in additions
+        ),
     ]
 
 
@@ -96,5 +106,15 @@ def left_out(report: Report, sections: Mapping[str, AutomaticSection]) -> list[L
             for rejection in rejections
             if (name, rejection.id) not in published
             and (rejection.released is None or rejection.released >= sections[name].released_after)
+        ),
+        *(
+            LeftOut(
+                section=rejected.section, id=rejected.id, origin="codex", reason=rejected.reason
+            )
+            for rejected in report.codex.rejections
+        ),
+        *(
+            LeftOut(section="codex", id=withheld.id, origin="codex", reason=withheld.reason)
+            for withheld in report.codex.withheld
         ),
     ]

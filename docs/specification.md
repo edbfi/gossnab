@@ -453,11 +453,9 @@ Every hour, and once at startup (wire formats are in Appendix A):
    Accept: application/json
    Authorization: Bearer $TOKEN$
    Chatgpt-Account-Id: <account id>
-   Originator: codex_cli_rs
-   User-Agent: codex_cli_rs/<version>
    ```
 
-   CPA substitutes the token, so Gossnab never sees it. CPA's own model-fetching tool sends the same kind of request **[V]**. Whether these client headers are required is unknown (Q-3).
+   CPA substitutes the token, so Gossnab never sees it. CPA's own model-fetching tool sends the same kind of request **[V]**. It answers the same without the headers that name a client, so Gossnab sends none **[V]**. The account ID is sent because an account can have several workspaces.
 3. Validate the answer: outer status 200, inner status 200, and a `models` list.
 
 Rules:
@@ -465,7 +463,7 @@ Rules:
 - **CDX-17** The first pass starts once an official client snapshot exists and, with `client_version = "auto"`, the first npm lookup has finished or failed. Later rules need both.
 - **CDX-2** The provider URL is a constant. It MUST NOT be configurable or derived from any response, because CPA would send a real token to whatever URL Gossnab names. CPA's relay follows redirects and reads the whole answer, which Gossnab cannot prevent **[V]**. This is accepted because the URL is a fixed OpenAI address.
 - **CDX-3** At most 3 requests run at once, each limited to 20 seconds, within 120 seconds for the pass. Unfinished accounts are incomplete.
-- **CDX-4** An account is **complete** only with a valid answer. Anything else, including 401 and 403, is **incomplete**. A 401 may only mean that CPA has not refreshed an expired token yet.
+- **CDX-4** An account is **complete** only with a valid answer. Anything else, including 401 and 403, is **incomplete**, and the log gives the reasons without naming an account. A 401 may only mean that CPA has not refreshed an expired token yet.
 - **CDX-5** An account **confirms** a model when it is in the answer, `visibility` is `list`, `available_in_plans` includes the account's plan, the slug matches `^[a-z0-9]+([._-][a-z0-9]+)*$` and is absent from the official client catalog, neither `allow_only_codex_cloud_agent_orchestrator` nor `allow_only_chatgpt_workspace_executor` is true, and the template passes `CLI-2`.
 
 ### 8.4 From evidence to additions
@@ -475,11 +473,11 @@ For each tier:
 - **CDX-6** With no accounts left after filtering, its evidence is dropped at once and nothing is added.
 - **CDX-7** If every account is complete, the tier's evidence becomes the models confirmed by **all** of them.
 - **CDX-8** If any account is incomplete, no new model is accepted. Existing evidence is kept only for models that every complete account still confirms.
-- **CDX-9** Evidence expires 24 hours after the tier's last fully complete pass. That time is stored with the evidence after each such pass, so a restart does not extend it.
+- **CDX-9** Evidence expires 24 hours after the tier's last fully complete pass. A stored time in the future counts as now. That time is stored with the evidence after each such pass, so a restart does not extend it.
 - **CDX-10** If the credentials request itself fails, all tiers count as incomplete.
 - **CDX-19** Stored evidence is ignored while the module is inactive.
 
-A model is added to a tier when the evidence confirms it, it is not official in that section, it is not excluded for it, and it is among the first 10 by ID.
+A model is added to a tier when the evidence confirms it, it is not official in that section, it is not excluded for it, and it is among the first 10 by ID. A model whose template is withheld does not use up a place.
 
 **Only models without an official client template qualify.** An official template means the maintainers know the model and chose its tiers. `gpt-5.5` still has a visible template for every plan, although it was removed from all Codex sections in October **[V]**; without this rule, Gossnab would bring it back.
 
@@ -498,10 +496,10 @@ The client template is appended to the client catalog after all official templat
 
 Template rules:
 
-- **CDX-11** A template field is published only if it also occurs, with the same JSON type, in at least one current official template. The check is recursive for objects; objects in lists are compared with objects in the same official list. This removes unexpected fields without a hand-maintained list. `upgrade` and `availability_nux`, which hold promotional messages, are always set to `null`. They MUST NOT be left out: CPA's source notes that Codex rejects the **entire** catalog if they are missing **[V]**. If a field is `null` in every official template, a different type is replaced by `null` instead of being dropped.
-- **CDX-24** After that filtering, at every build, these fields MUST be present: those in `CLI-2`, `apply_patch_tool_type`, `tool_mode`, `use_responses_lite`, `supports_reasoning_effort_updates`, `upgrade`, `availability_nux`, and `model_messages` with a non-empty string `instructions_template`. Otherwise the template is withheld and reported as `template_incomplete`. The list comes from CPA's source **[V]**. Requiring every field that official templates share would be too strict: it would have blocked `gpt-6.3-astra`, which arrived without a field all others had **[V]**.
-- **CDX-12** After that filtering, the accounts of one pass must agree, across all tiers. The template from the newest pass that returned the slug replaces older ones everywhere. If two accounts in a pass return different templates for a slug, it is withheld and reported as `template_mismatch`. A difference could mean account-specific content.
-- **CDX-16** Before anything is stored or published, every key and string in a template, including the slug, is searched for the identifiers of all listed credentials: account ID, email, `auth_index`, `id` and `name`. The search ignores case and skips identifiers shorter than 6 characters. A match withholds the model. The report gives only the code `identifier_found`, never the slug or the match.
+- **CDX-11** A template field is published only if it also occurs, with the same JSON type, in at least one current official template. The check is recursive for objects; objects in lists are compared with objects in the same official list. This removes unexpected fields without a hand-maintained list. List items of a type that no official list has there are dropped too, and so is an object inside a template that lacks a member which all official ones in that place have. `upgrade` and `availability_nux`, which hold promotional messages, are always set to `null`. They MUST NOT be left out: CPA's source notes that Codex rejects the **entire** catalog if they are missing **[V]**. If a field is `null` in every official template, a different type is replaced by `null` instead of being dropped. Where all official numbers are integers from 0 to 2³²−1, only such a number has the same type, because Codex reads most numbers into integer types.
+- **CDX-24** After that filtering, at every build, these fields MUST be present: those in `CLI-2`, `apply_patch_tool_type`, `tool_mode`, `use_responses_lite`, `supports_reasoning_effort_updates`, `upgrade`, `availability_nux`, `shell_type`, `supported_in_api`, `support_verbosity`, `experimental_supported_tools`, `supports_parallel_tool_calls`, `truncation_policy` with `mode` and `limit`, a `description` for every reasoning level, and `model_messages` with a non-empty string `instructions_template`. `visibility` MUST be `list`. Otherwise the template is withheld and reported as `template_incomplete`. The list comes from CPA's source and from the types of the Codex client, which rejects the whole model list if a field without a default is missing or has a value it does not know **[V]**. Fields that the client decodes into fixed types MUST therefore match those types, such as `shell_type` and `truncation_policy.limit`. The types are those of the current client. `supports_parallel_tool_calls` is an exception: only versions up to 0.147 need it, which is the oldest version checked. Requiring every field that official templates share would be too strict: it would have blocked `gpt-6.3-astra`, which arrived without a field all others had **[V]**.
+- **CDX-12** After that filtering, the accounts of one pass must agree, across all tiers. The template from the newest pass that returned the slug replaces older ones everywhere. If two accounts in a pass return different templates for a slug, whether they confirm it or not, it is withheld and reported as `template_mismatch`. It stays withheld until every account is complete and those that return it agree, or until 24 hours have passed since the last difference. An account that did not answer may disagree too, so a template on which all had agreed is not replaced while one of the slug's tiers is incomplete. A difference could mean account-specific content.
+- **CDX-16** Before anything is stored or published, every key and string in a template, including the slug, is searched for the identifiers of all listed credentials: account ID, email, `auth_index`, `id` and `name`. The search ignores case and skips identifiers shorter than 6 characters. A match withholds the model. The report gives only the code `identifier_found`, never the slug or the match, and keeps it at least until the next pass in which every account is complete.
 
 The general entry is derived from the template:
 
@@ -522,8 +520,8 @@ Applied to the 44 official Codex entries, this matched 40 on levels, 43 on modes
 
 The service may hide models from old clients, so the version matters.
 
-- **CDX-13** The version is, in order: the configured `client_version`; the latest stable `@openai/codex` version on npm; or the highest `minimal_client_version` in the official client catalog. Gossnab reads npm metadata only and MUST NOT download or run the package.
-- **CDX-14** Only `MAJOR.MINOR.PATCH` with plain numbers is accepted, since the value goes into a URL and headers.
+- **CDX-13** The version is, in order: the configured `client_version`; the latest stable `@openai/codex` version on npm, which is stored in case npm cannot be reached after a restart; or the highest `minimal_client_version` in the official client catalog. Gossnab reads npm metadata only and MUST NOT download or run the package.
+- **CDX-14** Only `MAJOR.MINOR.PATCH` with plain numbers is accepted, since the value goes into a URL.
 
 ---
 
@@ -584,7 +582,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 - additions: section, ID, origin (`metadata`, `manual`, `codex`), donor section, release date and notes such as `thinking_unknown`;
 - rejected candidates **released on or after `released_after`**, or without a readable date, with reason code;
 - manual models that are superseded or failing;
-- management and Codex state.
+- management and Codex state: when accounts were last asked and will be asked again, the stated client version, and until when the oldest evidence counts.
 
 It MUST NOT include secrets, account identifiers, account counts per plan, or raw upstream error bodies.
 
@@ -666,7 +664,7 @@ CPA's management key gives full control of CPA, and CPA has no restricted key **
 ### 12.2 Privacy
 
 - **PRV-1** Account IDs, `auth_index`, emails and file names stay in memory for the duration of one pass. They MUST NOT be stored, logged or shown.
-- **PRV-2** Stored Codex evidence contains only tier, confirmed models, templates, validated output limits, observed plan names and times.
+- **PRV-2** Stored Codex evidence contains only tiers, confirmed models, templates, validated output limits, times, slugs on which accounts disagreed, and whether `CDX-16` withheld a model.
 - **PRV-4** The README explains that the Codex module makes one read-only request per account every hour through CPA, and how to switch it off.
 - **PRV-3** No telemetry. Gossnab contacts only the hosts in section 6.1 and the configured CPA.
 
@@ -687,6 +685,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
   ultra.json               confirmed IDs from Google's page
   metadata.json            needed providers, holds, extraction version, ETag
   codex.json               tier evidence and time of last complete pass
+  codex-version.json       last version of the Codex client from npm
   gossnab.lock             held while Gossnab runs
 ```
 
@@ -788,9 +787,13 @@ gossnab/
       reasoning.py      reasoning settings (7.5)
     codex/            Codex rules
       plans.py          plans and tiers (8.2)
+      accounts.py       which accounts are asked (8.3)
+      version.py        the client version (8.6)
       evidence.py       from answers to evidence (8.3, 8.4)
       templates.py      filtering, agreement, identifiers (8.5)
       entries.py        general entries from templates (8.5)
+      selection.py      what a build adds from evidence (8.4, 8.5)
+      json_types.py     types of undecoded JSON values
     assembly/         the pure build
       build.py          one build and its fallbacks
       merge.py          order and merging (7.6)
@@ -813,6 +816,8 @@ gossnab/
       supervisor.py     keeping a task running (ARC-4)
       sources.py        the pollers of all sources, and the input of a build
       polling.py        source polling
+      saving.py         writing files in the background
+      codex.py          when accounts are asked, and their evidence
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication
@@ -1187,9 +1192,9 @@ Each milestone is one or more small PRs. A PR names the requirement IDs it imple
 |---|---|---|
 | **Q-1** | Do generated Copilot additions appear for an account that has the model? The source says yes | Confirm in M2; needs a Copilot account |
 | **Q-2** | Does the Gemini API accept all generated reasoning levels for Helium? | One request per level in M2; needs an API key |
-| **Q-3** | Does the Codex service require the client headers, and does it hide models by version? | Test in M4 with consent; send as little as works |
+| **Q-3** | Does the Codex service require the client headers, and does it hide models by version? | **Answered** with a real account on 2026-12-22: the headers make no difference, and `client_version=0.100.0` got 1 model instead of 13 |
 | **Q-4** | Can Gossnab legally redistribute the merged official data on a public server? | Not needed for private use. Ask the maintainers to add a licence before recommending public hosting |
-| **Q-5** | Do Codex templates legitimately differ between plans? If so, `CDX-12` is too strict | Compare in M4 |
+| **Q-5** | Do Codex templates legitimately differ between plans? If so, `CDX-12` is too strict | Open: needs accounts on two plans. Nine real templates of one account passed every rule when treated as new |
 | **Q-6** | Does CPA list a new Antigravity model for a real account while it reads from Gossnab? The source says yes | Compare CPA's model list before and after switching to Gossnab in M2 |
 | **Q-7** | Does CPA's Ultra path accept `gemini-helium` with each level? | One request per level in M2, only if the owner uses Ultra with CPA |
 
@@ -1256,9 +1261,7 @@ All **[V]** in source. Only the fields Gossnab uses are shown; others are ignore
   "header": {
     "Accept": "application/json",
     "Authorization": "Bearer $TOKEN$",
-    "Chatgpt-Account-Id": "…",
-    "Originator": "codex_cli_rs",
-    "User-Agent": "codex_cli_rs/0.179.0"
+    "Chatgpt-Account-Id": "…"
   }
 }
 ```

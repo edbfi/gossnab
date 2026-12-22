@@ -5,14 +5,17 @@ lazy from pathlib import Path
 
 import pytest
 from msgspec import Raw
+from tests.unit.codex.samples import answered, collect
 
 from gossnab.catalog.client import ClientSnapshot
 from gossnab.catalog.holds import GeneralSnapshot, Hold
 from gossnab.storage.snapshots import (
     load_client,
+    load_codex,
     load_general,
     load_metadata,
     save_client,
+    save_codex,
     save_general,
 )
 
@@ -162,3 +165,28 @@ def test_sto_2_stored_metadata_is_checked(
     snapshot = f'{{"providers": {providers}, "holds": {{}}, "extraction": 1, "etag": null}}'
     _ = (tmp_path / METADATA).write_text(f'{{"format": 1, "snapshot": {snapshot}}}')
     assert (load_metadata(tmp_path) is not None) == usable
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('"completed":"2026', '"completed":"9999'),
+        ("codex-plus", "codex-other"),
+        ('"slug":"gpt-example"', '"slug":"gpt-other"'),
+        ('"max_output_tokens":null', '"max_output_tokens":-5'),
+        ('"models":["gpt-example"]', '"models":["gpt-missing"]'),
+        ('"models":["gpt-example"]', '"models":["gpt-example","gpt-example"]'),
+        ('"disagreed":{}', '"disagreed":{"a b":"2026-12-22T12:00:00Z"}'),
+        ('"disagreed":{}', '"disagreed":{"gpt-example":"2026-12-22T12:00:00Z"}'),
+        ('"context_window":1000', '"context_window":0'),
+    ],
+)
+def test_sto_2_stored_evidence_is_checked(old: str, new: str, tmp_path: Path) -> None:
+    save_codex(tmp_path, collect(answered("plus", "gpt-example")))
+    assert load_codex(tmp_path) is not None
+    file = tmp_path / "codex.json"
+    text = file.read_text()
+    assert old in text
+    _ = file.write_text(text.replace(old, new))
+    assert load_codex(tmp_path) is None
+    assert not file.exists()

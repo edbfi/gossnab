@@ -18,7 +18,7 @@
 
 Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves those catalogs plus entries for models that are released but not listed yet. Once the official entry arrives, Gossnab's own disappears.
 
-**Under development:** it adds new Claude, Gemini, AI Studio, Vertex, Google AI Ultra and Copilot models. Codex models come next; see the [specification](docs/specification.md).
+**Under development:** it works, but there is no release yet. The [specification](docs/specification.md) has the details.
 
 ## Quick start
 
@@ -38,11 +38,11 @@ models:
   codex-catalog: http://127.0.0.1:8318/codex_client_models.json
 ```
 
-CLIProxyAPI reads the catalogs at its start and every three hours, or [at once](#immediate-reloads) if Gossnab may ask it to. <http://127.0.0.1:8318/status> shows what was added and why, and `uv run gossnab check` prints the same without starting the service. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why. `uv run gossnab check` prints the same without starting the service, except for Codex models. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
-## Immediate reloads
+## With a management key
 
-With access to CLIProxyAPI's management API, Gossnab asks it to read the catalogs again as soon as they change:
+Gossnab works without any key. With access to CLIProxyAPI's management API it also adds new **Codex** models, and changes arrive within seconds instead of hours:
 
 ```toml
 [cpa]
@@ -50,13 +50,12 @@ url = "http://127.0.0.1:8317"
 key_file = "/path/to/cpa_key"
 ```
 
-Pass this file with `--config`, or set `GOSSNAB_CPA_URL` and `GOSSNAB_CPA_KEY_FILE` instead.
+Start it with `uv run gossnab serve --config gossnab.toml`, or set `GOSSNAB_CPA_URL` and `GOSSNAB_CPA_KEY_FILE` instead. If CLIProxyAPI runs on another host or in another container, it must allow remote management.
 
-**The management key gives full control of CLIProxyAPI**, which has no restricted key. Keep it in a file that only Gossnab can read, rather than in `GOSSNAB_CPA_KEY`. A changed key file is noticed without a restart; a changed variable is not. If CLIProxyAPI runs on another host or in another container, it must also allow remote management.
+- **The key gives full control of CLIProxyAPI.** Keep it in a file that only Gossnab can read. Gossnab never logs or shows it, and stops calling after it is rejected.
+- **Codex:** once an hour, CLIProxyAPI sends one read-only request per connected account to ask for its models. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.
 
-Gossnab works without the key. CLIProxyAPI then picks up changes within three hours.
-
-If reloads do not arrive, look at `management` in `/status`. After a rejected key, Gossnab makes no more calls until the key changes, because CLIProxyAPI blocks an address after five failed logins.
+If something does not arrive, look at `/status`.
 
 ## Credits
 

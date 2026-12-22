@@ -35,7 +35,7 @@ def entry(world: World, section: str, name: str) -> dict[str, object]:
     return next(entry for entry in entries if entry["id"] == name)
 
 
-def reasons(world: World) -> dict[tuple[str, str], str]:
+def reasons(world: World) -> dict[tuple[str, str | None], str]:
     report = world.service.builder.report
     assert report is not None
     lines = left_out(report, world.service.settings.sections.automatic)
@@ -242,7 +242,7 @@ def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: P
             assert world.served("claude") == OFFICIAL
             assert current_problems(world.service) == ["build_failed"]
             # The next build may work, so a known deadline still counts.
-            result = build(world.sources.inputs(world.service.settings))
+            result = build(world.sources.inputs(world.service.settings, None))
             assert result.deadline == datetime(2026, 12, 2, tzinfo=UTC)
         _ = await world.check()
         assert world.served("claude") == [*OFFICIAL, "x"]

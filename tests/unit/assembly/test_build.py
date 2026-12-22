@@ -31,7 +31,8 @@ def test_mrg_3_and_4_additions_that_do_not_fit_are_left_out(room: int, added: bo
             client=None,
             metadata=None,
             confirmation=None,
-            sections=load_settings({"GOSSNAB_DATA_DIR": "/data"}).sections.automatic,
+            evidence=None,
+            sections=load_settings({"GOSSNAB_DATA_DIR": "/data"}).sections,
             models=(MODEL,),
         )
     )
