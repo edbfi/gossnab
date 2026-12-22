@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Enforces the structure rules of docs/specification.md, section 15.3."""
+"""Enforces the structure rules of AGENTS.md."""
 
 import ast
 from pathlib import Path

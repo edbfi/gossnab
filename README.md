@@ -18,8 +18,6 @@
 
 Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves those catalogs plus entries for models that are released but not listed yet. Once the official entry arrives, Gossnab's own disappears.
 
-**Under development:** it works, but there is no release yet. The [specification](docs/specification.md) has the details.
-
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/).
