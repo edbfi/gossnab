@@ -58,11 +58,18 @@ def test_ntf_3_an_unexpected_answer_is_a_failure(answer: object) -> None:
     assert problem(answer, status=400) == "cpa_unreachable"
 
 
+@pytest.mark.parametrize("body", [b"", b"\xff", b'{"x": ' + b"[" * 500_000])
+def test_ntf_3_an_answer_that_cannot_be_read_is_a_failure(body: bytes) -> None:
+    assert judge(Answer(status=200, body=body), client_catalog=True).problem == "cpa_unreachable"
+
+
 @pytest.mark.parametrize(
     ("source", "shown"),
     [
         ("http://user:hunter2@gossnab:8318/hunter2?t=hunter2#hunter2", "http://gossnab:8318"),
         ("http://[hunter2", "a file or an invalid URL"),
+        ("http://user:hunter2", "a file or an invalid URL"),
+        ("https://[::1]:8318/models.json", "https://[::1]:8318"),
         ("/home/hunter2/models.json", "a file or an invalid URL"),
     ],
 )

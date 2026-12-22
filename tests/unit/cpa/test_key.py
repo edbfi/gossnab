@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import os
-from datetime import UTC, datetime, timedelta
 lazy from pathlib import Path
 
 import pytest
@@ -12,8 +11,10 @@ URL = "http://cpa:8317"
 
 
 class Time:
+    """Seconds on a clock that only a test moves."""
+
     def __init__(self) -> None:
-        self.now: datetime = datetime(2026, 12, 1, tzinfo=UTC)
+        self.now: float = 1000
 
 
 def refused(guard: KeyGuard) -> str | None:
@@ -61,16 +62,18 @@ def test_key_1_a_rejected_key_is_not_used_again(tmp_path: Path) -> None:
     _ = file.write_text("old")
     guard = KeyGuard(Cpa(url=URL, key_file=file), lambda: time.now)
     answered(guard, 401)
-    time.now += timedelta(days=365)
+    time.now += 365 * 24 * 3600
     assert refused(guard) == "cpa_auth_rejected"
     file.unlink()
     assert refused(guard) == "cpa_key_unusable"
     _ = file.write_text("old\n")
     assert refused(guard) == "cpa_auth_rejected"
     _ = file.write_text("new")
-    assert refused(guard) is None
-    _ = file.write_text("old")  # a change as well; CPA may have changed back too
-    assert refused(guard) is None
+    new = guard.admit()
+    _ = file.write_text("old")  # before CPA has seen the new one
+    assert refused(guard) == "cpa_auth_rejected"
+    guard.check(new, 200)
+    assert refused(guard) is None  # a change as well; CPA may have changed back too
 
 
 def test_key_1_a_rejected_key_stays_rejected_while_calls_wait(tmp_path: Path) -> None:
@@ -84,7 +87,7 @@ def test_key_1_a_rejected_key_stays_rejected_while_calls_wait(tmp_path: Path) ->
     _ = file.write_text("new")
     assert refused(guard) == "cpa_unreachable"
     _ = file.write_text("old")
-    time.now += timedelta(minutes=36)
+    time.now += 36 * 60
     assert refused(guard) == "cpa_auth_rejected"
 
 
@@ -98,7 +101,7 @@ def test_key_1_a_rejected_key_from_the_environment_stops_calls_for_good() -> Non
     time = Time()
     guard = KeyGuard(Cpa(url=URL, key=Secret("k")), lambda: time.now)
     answered(guard, 401)
-    time.now += timedelta(days=365)
+    time.now += 365 * 24 * 3600
     assert refused(guard) == "cpa_auth_rejected"
 
 
@@ -107,12 +110,9 @@ def test_key_2_and_3_waiting_time(status: int, minutes: int) -> None:
     time = Time()
     guard = KeyGuard(Cpa(url=URL, key=Secret("k")), lambda: time.now)
     answered(guard, status)
-    time.now += timedelta(minutes=minutes, seconds=-1)
+    time.now += minutes * 60 - 1
     assert refused(guard) == "cpa_unreachable"
-    time.now += timedelta(seconds=1)
-    assert refused(guard) is None
-    answered(guard, status)
-    time.now -= timedelta(days=1)  # the clock is corrected
+    time.now += 1
     assert refused(guard) is None
 
 

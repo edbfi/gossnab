@@ -2,7 +2,7 @@
 """Groups of calls to a fake CPA, as reloads and the Codex module make them."""
 
 import asyncio
-from datetime import UTC, datetime
+import time
 lazy from collections.abc import Awaitable, Callable
 
 import pytest
@@ -22,9 +22,7 @@ async def send(calls: Calls) -> Answer:
 def with_key(key: str, test: Callable[[FakeCpa, Management, Session], Awaitable[None]]) -> FakeCpa:
     async def run() -> FakeCpa:
         async with asyncio.timeout(8), fake_cpa() as cpa, open_session() as session:
-            management = Management(
-                Cpa(url=f"{cpa.url}/prefix", key=Secret(key)), lambda: datetime.now(UTC)
-            )
+            management = Management(Cpa(url=f"{cpa.url}/prefix", key=Secret(key)), time.monotonic)
             await test(cpa, management, session)
             return cpa
 

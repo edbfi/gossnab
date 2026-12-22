@@ -15,6 +15,7 @@ lazy from gossnab.net.fetch import Answer
 
 DEADLINE = 120.0
 MAX_BYTES = MIB
+UNKNOWN_SOURCE = "a file or an invalid URL"
 OFFICIAL_URLS = {GENERAL.url, GENERAL.mirror, CLIENT.url, CLIENT.mirror}
 
 
@@ -57,7 +58,7 @@ def judge(answer: Answer, *, client_catalog: bool) -> Reload:
     """Look at the body only: CPA sends 502 if any catalog fails, also one we do not serve."""
     try:
         catalogs = msgspec.json.decode(answer.body, type=_Result).catalogs
-    except msgspec.DecodeError, UnicodeDecodeError:
+    except ValueError, RecursionError:
         return Reload(
             problem="cpa_unreachable", error=f"unexpected answer with HTTP status {answer.status}"
         )
@@ -92,8 +93,15 @@ def _shown(source: str) -> str:
     """Return where a source is. Even its path may hold a secret (NTF-5)."""
     if source in {"", "embed", "disabled"}:
         return source
-    parts = urlsplit(_without_secrets(source))
-    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else "a file or an invalid URL"
+    try:
+        parts = urlsplit(source)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return UNKNOWN_SOURCE
+    if not host or parts.scheme not in {"http", "https"}:
+        return UNKNOWN_SOURCE
+    name = f"[{host}]" if ":" in host else host
+    return f"{parts.scheme}://{name}" + ("" if port is None else f":{port}")
 
 
 def _without_secrets(source: str) -> str:

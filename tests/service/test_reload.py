@@ -208,7 +208,8 @@ def test_ntf_1_a_clock_that_is_set_back_does_not_hold_up_reloads(tmp_path: Path)
     async def test(world: World, cpa: FakeCpa) -> None:
         await start(world)
         world.now -= timedelta(days=1)
-        await change(world, "new", minutes=0)
+        world.set_back = 24 * 3600
+        await change(world, "new", minutes=1)
         assert await world.notify() == 0
         assert cpa.requests == [RELOAD] * 2
 
@@ -219,6 +220,13 @@ def test_ntf_4_failures_are_retried_less_and_less_often(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.answer = {}
         await start(world)
+        # Calls that were stopped in between start the retry times again.
+        cpa.status = 404
+        assert await world.notify(1) == 0
+        cpa.status = 200
+        for _ in range(60):
+            _ = await world.notify(1)
+        cpa.requests.clear()
         for minutes in (1, 2, 5, 15, 15):
             before = len(cpa.requests)
             assert await world.notify(minutes - 0.5) == 30
@@ -231,7 +239,7 @@ def test_ntf_4_failures_are_retried_less_and_less_often(tmp_path: Path) -> None:
         cpa.answer = catalogs()
         assert await world.notify() == 0
         await assert_idle(world)
-        assert len(cpa.requests) == 7
+        assert len(cpa.requests) == 6
         assert not current_problems(world.service)
 
     with_cpa(tmp_path, test)

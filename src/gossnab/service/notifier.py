@@ -3,7 +3,6 @@
 
 import asyncio
 import logging
-from datetime import timedelta
 lazy from collections.abc import Callable
 lazy from datetime import datetime
 
@@ -14,8 +13,8 @@ lazy from gossnab.net.fetch import Session
 lazy from gossnab.service.clock import Clock
 
 # The least time between two requests, and between two looks at the key while calls are stopped.
-PACE = timedelta(minutes=1)
-RETRIES = [timedelta(minutes=minutes) for minutes in (1, 2, 5, 15)]
+PACE = 60.0
+RETRIES = (60.0, 120.0, 300.0, 900.0)
 WAIT_FOR_START = 1.0
 
 logger = logging.getLogger(__name__)
@@ -44,8 +43,8 @@ class Notifier:
         # Whether the publication has changed since the last request.
         self._news: bool = False
         self._failures: int = 0
-        self._earliest: datetime = clock.now()
-        self._due: datetime = self._earliest
+        self._earliest: float = clock.monotonic()
+        self._due: float = self._earliest
 
     def published(self) -> None:
         """Ask for a reload because the publication changed. It replaces an older one."""
@@ -62,11 +61,10 @@ class Notifier:
             self._started = True
             self._pending.set()
         _ = await self._pending.wait()
-        now = self._clock.now()
-        # A longer time than any wait means that the clock has been set back.
-        if now < self._due <= now + RETRIES[-1]:
+        now = self._clock.monotonic()
+        if now < self._due:
             # A new publication may come during a long wait, so look again within a minute.
-            return min(self._due - now, PACE).total_seconds()
+            return min(self._due - now, PACE)
         await self._reload(session)
         return 0
 
@@ -86,7 +84,7 @@ class Notifier:
         if self.result.problem == "cpa_unreachable":
             logger.warning("CPA has not reloaded: %s", self.result.error)
             if not self._news:  # a newer publication has its own times (NTF-4)
-                self._due = self._clock.now() + RETRIES[min(self._failures, len(RETRIES) - 1)]
+                self._due = self._clock.monotonic() + RETRIES[min(self._failures, len(RETRIES) - 1)]
                 self._failures += 1
             return
         if self.result.problem is None:
@@ -98,4 +96,4 @@ class Notifier:
             self._pending.clear()
 
     def _pace(self) -> None:
-        self._earliest = self._due = self._clock.now() + PACE
+        self._earliest = self._due = self._clock.monotonic() + PACE

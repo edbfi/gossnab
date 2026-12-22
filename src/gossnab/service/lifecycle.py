@@ -39,7 +39,7 @@ class Service:
         self.clock: Clock = clock or Clock()
         self.started_at: datetime = self.clock.now()
         self.management: Management | None = (
-            None if settings.cpa is None else Management(settings.cpa, self.clock.now)
+            None if settings.cpa is None else Management(settings.cpa, self.clock.monotonic)
         )
         self.notifier: Notifier | None = self.management and Notifier(
             self.management,

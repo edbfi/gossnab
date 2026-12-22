@@ -25,12 +25,17 @@ async def _shortened(seconds: float) -> None:
     await asyncio.sleep(0 if seconds <= 2 else seconds)
 
 
+START = datetime(2026, 12, 1, tzinfo=UTC)
+
+
 class World:
     """One service whose sources are checked when the test says so."""
 
     def __init__(self, fake: Upstream, directory: Path) -> None:
         self.fake: Upstream = fake
-        self.now: datetime = datetime(2026, 12, 1, tzinfo=UTC)
+        self.now: datetime = START
+        # Seconds by which a scenario has set back the time of day.
+        self.set_back: float = 0
         self.directory: Path = directory
         # Text of the configuration file.
         self.configuration: str = ""
@@ -43,7 +48,13 @@ class World:
         self.service = Service(
             load_settings(environ),
             table=self.table,
-            clock=clock or Clock(now=lambda: self.now, sleep=_shortened, random=lambda: 0.5),
+            clock=clock
+            or Clock(
+                now=lambda: self.now,
+                monotonic=lambda: self.monotonic,
+                sleep=_shortened,
+                random=lambda: 0.5,
+            ),
         )
         return self.service
 
@@ -80,6 +91,10 @@ class World:
             _ = await self.sources.check_ultra(session)
         self.service.builder.build()
         return wait
+
+    @property
+    def monotonic(self) -> float:
+        return (self.now - START).total_seconds() + self.set_back
 
     async def notify(self, minutes: float = 0) -> float:
         """Let the notifier act once after these minutes; return its next wait in seconds."""

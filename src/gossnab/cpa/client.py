@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Literal
 lazy from collections.abc import AsyncGenerator, Callable
-lazy from datetime import datetime
 
 from gossnab.cpa.key import CallsStoppedError, KeyGuard, Trouble
 from gossnab.net.fetch import Answer, Session, call
@@ -57,9 +56,9 @@ class Calls:
 class Management:
     """Shared by reloads and the Codex module, which take turns."""
 
-    def __init__(self, cpa: Cpa, now: Callable[[], datetime]) -> None:
+    def __init__(self, cpa: Cpa, monotonic: Callable[[], float]) -> None:
         self._url: str = cpa.url
-        self._guard: KeyGuard = KeyGuard(cpa, now)
+        self._guard: KeyGuard = KeyGuard(cpa, monotonic)
         self._lock: asyncio.Lock = asyncio.Lock()
 
     @property

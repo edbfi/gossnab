@@ -2,10 +2,10 @@
 """Decides whether CPA may be called, and with which key (9.1)."""
 
 import logging
-from datetime import timedelta
+import os
+import stat
 from typing import Literal
 lazy from collections.abc import Callable
-lazy from datetime import datetime
 lazy from pathlib import Path
 
 from msgspec import Struct
@@ -14,8 +14,8 @@ from gossnab.config.keys import parse_key
 lazy from gossnab.config.settings import Cpa, Secret
 
 # CPA blocks an address for 30 minutes after 5 failed logins (KEY-2).
-FORBIDDEN_WAIT = timedelta(minutes=35)
-UNAVAILABLE_WAIT = timedelta(hours=1)
+FORBIDDEN_WAIT = 35 * 60.0
+UNAVAILABLE_WAIT = 3600.0
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +37,13 @@ class CallsStoppedError(Exception):
 class KeyGuard:
     """Remembers what CPA said about the key, for everything that uses it (KEY-1)."""
 
-    def __init__(self, cpa: Cpa, now: Callable[[], datetime]) -> None:
+    def __init__(self, cpa: Cpa, monotonic: Callable[[], float]) -> None:
         self.trouble: Trouble | None = None
         self._cpa: Cpa = cpa
-        self._now: Callable[[], datetime] = now
+        self._monotonic: Callable[[], float] = monotonic
         self._rejected: Secret | None = None
         self._waiting: Trouble | None = None
-        self._wait_until: datetime = now()
+        self._wait_until: float = monotonic()
 
     def admit(self) -> Secret:
         """Return the key for one group of calls, or raise CallsStoppedError."""
@@ -53,12 +53,9 @@ class KeyGuard:
             raise self._stop(Trouble(code="cpa_key_unusable", reason=str(error))) from None
         if self._rejected is not None and key.reveal() == self._rejected.reveal():
             raise self._stop(REJECTED)
-        # A longer time than any wait means that the clock has been set back.
-        remaining = self._wait_until - self._now()
-        if self._waiting is not None and timedelta() < remaining <= UNAVAILABLE_WAIT:
+        if self._waiting is not None and self._monotonic() < self._wait_until:
             raise self._stop(self._waiting)
-        # Only now, as a call will be made: until then the rejected key may come back.
-        self._rejected = self._waiting = self.trouble = None
+        self._waiting = self.trouble = None
         return key
 
     def check(self, key: Secret, status: int) -> None:
@@ -77,11 +74,13 @@ class KeyGuard:
                     UNAVAILABLE_WAIT, "CPA's management API is not available at this URL"
                 )
             case _:
+                # CPA has accepted another key. Until then the rejected one may come back.
+                self._rejected = None
                 return
         raise self._stop(trouble)
 
-    def _wait(self, time: timedelta, reason: str) -> Trouble:
-        self._wait_until = self._now() + time
+    def _wait(self, seconds: float, reason: str) -> Trouble:
+        self._wait_until = self._monotonic() + seconds
         self._waiting = Trouble(code="cpa_unreachable", reason=reason)
         return self._waiting
 
@@ -100,11 +99,12 @@ class KeyGuard:
 
 
 def read_key_file(path: Path) -> Secret:
-    # Opening a pipe or device could block for ever.
-    if path.exists() and not path.is_file():
-        raise ValueError("the key file is not a regular file")
     try:
-        return parse_key(path.read_text(encoding="utf-8"))
+        # Opening a pipe would otherwise wait for someone to write to it.
+        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), encoding="utf-8") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                raise ValueError("is not a regular file")
+            return parse_key(file.read())
     except OSError as error:
         raise ValueError(f"the key file cannot be read: {error.strerror}") from None
     except UnicodeDecodeError:
