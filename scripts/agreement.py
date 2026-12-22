@@ -61,13 +61,14 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
         provider = providers.get(rules.provider)
         for record in provider.records.values() if provider else ():
             entry = official[name].get(record.id)
+            if entry is not None:
+                missing.discard((name, record.id))
             if entry is None or record.release_date < SINCE:
                 continue
             count += 1
             guaranteed_count += name in GUARANTEED
             rebuilt = build_addition(name, record, no_donors, origin="metadata").entry
             ours = compared(msgspec.json.decode(rebuilt, type=Entry))
-            missing.discard((name, record.id))
             for field, theirs in compared(entry).items():
                 if ours[field] == theirs:
                     continue

@@ -20,6 +20,11 @@ from gossnab.service.sources import Sources, Table
 from gossnab.sources.table import Source
 
 
+async def _shortened(seconds: float) -> None:
+    """Skip the 2 seconds a build waits for more changes, but no longer waits."""
+    await asyncio.sleep(0 if seconds <= 2 else seconds)
+
+
 class World:
     """One service whose sources are checked when the test says so."""
 
@@ -38,7 +43,7 @@ class World:
         self.service = Service(
             load_settings(environ),
             table=self.table,
-            clock=clock or Clock(now=lambda: self.now, random=lambda: 0.5),
+            clock=clock or Clock(now=lambda: self.now, sleep=_shortened, random=lambda: 0.5),
         )
         return self.service
 

@@ -12,10 +12,9 @@ from gossnab.catalog.sections import GOOGLE_ID
 
 # How long a list confirms after its last successful check (ULT-3).
 VALIDITY = timedelta(days=7)
+# A fence can stand after indentation, quotes and list markers.
+FENCE = re.compile(r"(?:[\s>*+-]|[0-9]+[.)]\s)*(`{3,}|~{3,})([^`]*)")
 # Used line by line, so that a stray backtick cannot pair up with one in a later line.
-# What can stand before a fence: indentation, quotes and list markers.
-CONTAINERS = " \t>*+-"
-FENCE = re.compile(r"(`{3,}|~{3,})([^`]*)")
 CODE_SPAN = re.compile(r"(?<!`)(`++)(.+?)(?<!`)\1(?!`)")
 
 
@@ -46,7 +45,8 @@ def read_ultra_page(body: bytes, official: Collection[str]) -> UltraSnapshot:
         for span in CODE_SPAN.finditer(line)
         if GOOGLE_ID.fullmatch(span[2])
     }
-    if ids.isdisjoint(official):
+    # Without any official model there is nothing to know the page by, and nothing is added (ADM-9).
+    if not ids or (official and ids.isdisjoint(official)):
         raise ValueError("the page names no official google-ultra model")
     return UltraSnapshot(ids=tuple(sorted(ids)))
 
@@ -55,7 +55,7 @@ def _outside_fences(text: str) -> Iterator[str]:
     """Yield the lines that are not part of a fenced block, which may hold examples."""
     fence = ""
     for line in text.splitlines():
-        match = FENCE.fullmatch(line.lstrip(CONTAINERS))
+        match = FENCE.fullmatch(line)
         if not fence:
             if match:
                 fence = match[1]

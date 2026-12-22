@@ -80,7 +80,7 @@ def admit(
             reject(record, "invalid_record")
         elif record.id in official:
             reject(record, "official")
-        elif record.id in settings.exclude:
+        elif not settings.exclude.isdisjoint({record.id, _undated(record.id)}):
             reject(record, "excluded")
         else:
             candidates[record.id] = record

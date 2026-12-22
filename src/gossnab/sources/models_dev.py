@@ -209,7 +209,7 @@ def _record(key: str, data: Raw) -> Record:
                 efforts = values
             case ToggleOption():
                 toggle = True
-            case BudgetOption(min=int(low), max=int(high)):
+            case BudgetOption(min=int(low), max=int(high)) if 0 <= low <= high:
                 budget = (low, high)
             case BudgetOption():
                 pass

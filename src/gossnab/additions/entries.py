@@ -53,13 +53,14 @@ def build_addition(
     if thinking is None:
         thinking = derive_thinking(section, record)
     unknown = thinking is None and record.reasoning is not False
+    context = _limit(donor.context_length, donor.inputTokenLimit, record.context)
+    output = _limit(donor.max_completion_tokens, donor.outputTokenLimit, record.output)
     entry = structs.replace(
         outline(name, record.id, donor.display_name or record.name),
         created=int(datetime.combine(record.release_date, time(), UTC).timestamp()),
-        context_length=_limit(donor.context_length, donor.inputTokenLimit, record.context),
-        max_completion_tokens=_limit(
-            donor.max_completion_tokens, donor.outputTokenLimit, record.output
-        ),
+        context_length=context,
+        # The two can come from different sources.
+        max_completion_tokens=min(output, context),
         thinking=thinking,
         supportedInputModalities=_supported(section.input_modalities, donor, record),
     )

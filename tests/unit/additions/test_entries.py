@@ -111,6 +111,12 @@ def test_7_4_donor_order(section: str, official: list[str], donor: str | None) -
     assert build_addition(section, RECORD, sections, origin="metadata").donor == donor
 
 
+def test_7_4_the_output_never_exceeds_a_context_from_another_source() -> None:
+    donor = {"id": RECORD.id, "context_length": 1000}
+    entry = fields(build("gemini", aistudio=donor))
+    assert (entry["context_length"], entry["max_completion_tokens"]) == (1000, 1000)
+
+
 def test_thk_6_vertex_takes_no_thinking_from_a_donor() -> None:
     addition = build("vertex", gemini=DONOR)
     assert addition.donor == "gemini"

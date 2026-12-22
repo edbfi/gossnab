@@ -82,7 +82,7 @@ def test_mrg_1_oldest_first_then_by_id_and_undated_last() -> None:
     ]
 
 
-def test_sections_can_be_switched_off_but_keep_manual_models() -> None:
+def test_man_9_sections_can_be_switched_off_but_keep_manual_models() -> None:
     off = {name: AutomaticSection(enabled=False) for name in ("gemini", "aistudio")}
     selection = select(manual("gemini"), sections=off)
     assert added(selection) == {"gemini": [RECORD.id]}

@@ -263,8 +263,9 @@ def test_ult_2_the_page_is_judged_once_there_is_an_official_catalog(tmp_path: Pa
 def test_11_1_check_prints_the_result_and_stores_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    released = date.today().isoformat()
+
     async def test(world: World) -> None:
-        released = date.today().isoformat()
         world.fake.documents["/primary/metadata"] = metadata(
             google=[
                 model("gemini-example-5", released),
@@ -281,7 +282,7 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
 
     scenario(test, tmp_path)
     output = capsys.readouterr().out
-    assert f"gemini\n  + gemini-example-5: metadata, released {date.today()}" in output
+    assert f"gemini\n  + gemini-example-5: metadata, released {released}" in output
     assert "  - gemini-example-tts: id_pattern" in output
     assert "general: unexpected HTTP status 500" in output
     # An invalid record with an old date is no news (10.2).

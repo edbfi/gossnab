@@ -270,7 +270,7 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
   | `modalities.input`, `modalities.output` | list of strings | yes |
   | `status` | string | no |
   | `reasoning` | boolean | no |
-  | `reasoning_options` | list of objects with `type`: `effort` (with `values`, a list of strings), `toggle`, or `budget_tokens` (with `min` and `max`; ignored unless both are given) | no |
+  | `reasoning_options` | list of objects with `type`: `effort` (with `values`, a list of strings), `toggle`, or `budget_tokens` (with `min` and `max`; ignored unless 0 ≤ `min` ≤ `max`) | no |
 
   Unknown fields and unknown option types are ignored, and `null` in an optional field means absent. Strings are limited to 200 characters, or 50 inside lists, lists to 20 items, and a provider to 500 valid models.
 - **MET-6** The snapshot stores only the needed providers and an extraction version. If the extraction version changes, the stored ETag is ignored.
@@ -282,7 +282,7 @@ models.dev is community-maintained (MIT-licensed). It is good evidence that a mo
 Google AI Ultra in third-party apps offers a short, fixed list of models, which Google publishes on one documentation page. CPA cannot ask Google for this list. The page is therefore used as **confirmation**: it can allow a candidate, but never supplies metadata.
 
 - **ULT-1** The confirmed IDs are all inline code spans in the Markdown, outside fenced blocks and other code spans, that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
-- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`. Otherwise it has probably moved or changed format. The previous list then stays in use, and after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
+- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`, or any ID while that section is empty. Otherwise it has probably moved or changed format. The previous list then stays in use, and after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
 - **ULT-3** The list stops confirming anything 7 days after its last successful check. After a restart, the 7 days start again. This is a build deadline (`ARC-2`).
 - **ULT-4** Without a usable list, the section has no automatic additions. Official entries are not affected.
 
@@ -317,7 +317,7 @@ For automatic sections, rules are applied in this order. The first failure decid
 |---|---|---|
 | **ADM-1** | The record has a valid ID, name, positive integer context and output limits with output ≤ context, and modality lists | `invalid_record` |
 | **ADM-2** | The ID is not already an official ID in that section | `official` |
-| **ADM-3** | The ID is not excluded by configuration | `excluded` |
+| **ADM-3** | The ID is not excluded by configuration. Excluding a plain name also excludes the same name with a date or `-latest` | `excluded` |
 | **ADM-4** | It is not an alias of an official ID or the reverse: equal after removing a trailing `-YYYYMMDD` or `-latest`. If candidates are aliases of each other, only one continues: the plain name, else the newest date, else `-latest`. This looks at candidates that pass `ADM-1` to `ADM-3`, and later rules do not bring an alias back | `alias` |
 | **ADM-5** | `status` is absent or `beta` | `status` |
 | **ADM-6** | `release_date` is a full date, on or after the section's `released_after`, and at most one day in the future | `release_date` |
@@ -365,6 +365,7 @@ entry = { display_name = "Gemini Example 5", context_length = 1048576, max_compl
 - **MAN-3** `entry` accepts the fields in the 3.2 table except `id`. `context_length` and `max_completion_tokens` are required. `display_name` defaults to the ID, modalities to `["text"]`, and the remaining fields as in 7.4. Unknown fields and wrong types are startup errors.
 - **MAN-4** A manual model replaces an automatic addition with the same ID. An official entry replaces both; the manual one is then reported as `official`, so stale configuration is visible.
 - **MAN-5** If a `from` record is missing or invalid at run time, that model is skipped and reported as `not_found` or `invalid_record`. It MUST NOT affect other models or official data.
+- **MAN-9** `enabled = false` for a section stops its automatic additions only. Its manual models stay.
 - **MAN-6** Items are allowed for every automatic section and for `codex-*`, which accept `entry` only. Items for any other section are rejected at startup with an explanation.
 - **MAN-8** Manual models for `google-ultra` are skipped and reported as `official_empty` while the official section is empty (`ADM-9`). They need no confirmation.
 - **MAN-7** `exclude` does not apply to manual models. Listing the same ID in both is a startup error.
@@ -387,7 +388,7 @@ Donors matter because sources disagree. models.dev lists 32,768 output tokens fo
 | `display_name` | Donor, else record |
 | `description` | Same as `display_name`. Copying upstream prose would cause a reload whenever someone rewords it |
 | `name` | `gemini`, `aistudio`, `google-ultra`: `models/<id>`. `vertex`: `<id>`. Otherwise omitted |
-| `context_length`, `max_completion_tokens` | Donor, else record limits |
+| `context_length`, `max_completion_tokens` | Donor, else record limits. The output is never more than the context |
 | `thinking` | See 7.5 |
 | `supportedInputModalities` | Donor, else record. Limited to `text`, `image` for `claude` and `copilot`, or `text`, `image`, `audio`, `video` for Google, and emitted in that order |
 | `supportedOutputModalities` | `["text"]` |

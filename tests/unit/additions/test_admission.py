@@ -47,7 +47,7 @@ def reasons(result: Admission) -> dict[str, Reason]:
     return {rejection.id: rejection.reason for rejection in result.rejected}
 
 
-def test_a_released_model_is_admitted() -> None:
+def test_7_2_a_released_model_is_admitted() -> None:
     result = judge(RECORD)
     assert admitted(result) == [RECORD.id]
     assert (result.rejected, result.next_release) == ((), None)
@@ -132,8 +132,9 @@ def test_adm_4_only_ids_that_could_be_added_replace_an_alias() -> None:
     plain = named("claude-x")
     broken = structs.replace(plain, output=0)
     assert admitted(judge(broken, dated, section="claude")) == [dated.id]
-    unwanted = judge(plain, dated, section="claude", exclude={plain.id})
-    assert admitted(unwanted) == [dated.id]
+    # Excluding the plain name excludes the model, a dated name only that version (ADM-3).
+    assert not admitted(judge(plain, dated, section="claude", exclude={plain.id}))
+    assert admitted(judge(plain, dated, section="claude", exclude={dated.id})) == [plain.id]
     old = structs.replace(plain, release_date=date(2025, 1, 1))
     assert reasons(judge(old, dated, section="claude")) == {
         plain.id: "release_date",

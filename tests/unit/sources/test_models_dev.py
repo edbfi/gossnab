@@ -181,7 +181,13 @@ def test_met_5_reads_every_field() -> None:
     )
 
 
-@pytest.mark.parametrize("bounds", [{}, {"min": 1}, {"max": 1}, {"min": None, "max": 1}])
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        *({}, {"min": 1}, {"max": 1}, {"min": None, "max": 1}),
+        *({"min": 5, "max": 1}, {"min": -1, "max": 1}),
+    ],
+)
 def test_met_5_a_budget_needs_both_bounds(bounds: dict[str, object]) -> None:
     option = {"type": "budget_tokens"} | bounds
     assert read_one(reasoning_options=[option]) == read_one()

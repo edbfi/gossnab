@@ -21,6 +21,7 @@ OFFICIAL = {"gemini-official-1", "gemini-unlisted-1"}
             "> ```\n> `gemini-quoted`\n> ```\n- ~~~\n  `gemini-listed`\n  ~~~\n`gemini-after`",
             ["gemini-after"],
         ),
+        ("1. ```\n   `gemini-listed`\n   ```\n`gemini-after`", ["gemini-after"]),
         ("`` write `gemini-inner` ``", []),
     ],
 )
@@ -39,3 +40,9 @@ def test_ult_1_confirms_whole_code_spans_that_are_google_ids(
 def test_ult_2_rejects_a_page_without_an_official_id_or_not_in_utf_8(page: bytes) -> None:
     with pytest.raises(ValueError, match=r"official|utf-8"):
         _ = read_ultra_page(page, OFFICIAL)
+
+
+def test_ult_2_accepts_any_google_id_while_the_section_is_empty() -> None:
+    assert read_ultra_page(b"`gemini-new-1`", ()).ids == ("gemini-new-1",)
+    with pytest.raises(ValueError, match="official"):
+        _ = read_ultra_page(b"nothing", ())
