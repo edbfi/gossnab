@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import os
 lazy from pathlib import Path
 
 import pytest
@@ -11,6 +12,8 @@ SOURCE_URL = "https://example.org/fork"
 
 @pytest.fixture(autouse=True)
 def configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in [name for name in os.environ if name.startswith("GOSSNAB_")]:
+        monkeypatch.delenv(name)
     file = tmp_path / "gossnab.toml"
     _ = file.write_text(f'[server]\nsource_url = "{SOURCE_URL}"\n')
     monkeypatch.setenv("GOSSNAB_CONFIG", str(file))

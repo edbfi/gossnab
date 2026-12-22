@@ -626,11 +626,11 @@ exclude = ["gemini-4-carbon"]
 | `GOSSNAB_CPA_KEY`, `GOSSNAB_CPA_KEY_FILE` | The key or its file |
 | `GOSSNAB_CODEX_ENABLED` | `[codex] enabled` |
 
-- **CFG-1** Order of precedence: environment, file, defaults.
+- **CFG-1** Order of precedence: environment, file, defaults. `--config` wins over `GOSSNAB_CONFIG`.
 - **CFG-2** Unknown keys, wrong types and contradictions are startup errors naming the exact key.
 - **CFG-9** `host` is an IP address, because Granian does not accept names or interface suffixes such as `%eth0` **[V]**. File paths must not be empty.
 - **CFG-3** A key written directly in the TOML file is rejected. Use a key file or the environment variable, not both.
-- **CFG-4** A key is stripped of one trailing newline. An empty or multi-line key in the environment variable is a startup error. An unusable key *file* is not: it may appear or be corrected later, so it is reported as `cpa_key_unusable` and handled by `KEY-4`. A CPA URL without a key or key file, or the reverse, is a startup error.
+- **CFG-4** A key is stripped of one trailing newline. A key in the environment variable that is blank, has more than one line or contains characters that cannot be printed is a startup error. An unusable key *file* is not: it may appear or be corrected later, so it is reported as `cpa_key_unusable` and handled by `KEY-4`. A CPA URL without a key or key file, or the reverse, is a startup error.
 - **CFG-5** The CPA URL must be HTTP(S), without user info, query or fragment. A path prefix is allowed. Plain HTTP is accepted only for loopback, private and carrier-grade NAT addresses, host names without a dot (but not bare numbers, which resolvers read as IPv4 addresses), and names ending in `.local`, `.lan`, `.internal` or `.home.arpa`. Anything else needs HTTPS, because the key gives full control of CPA.
 - **CFG-6** Intervals, deadlines and size caps are constants, not settings. Add a setting only when a real need appears.
 - **CFG-8** The default storage directory is `$XDG_STATE_HOME/gossnab`, or `~/.local/state/gossnab` when that variable is unset, empty or relative, as the XDG specification requires. The image sets `GOSSNAB_DATA_DIR=/config/data` and `GOSSNAB_HOST=0.0.0.0`. A fixed `/var/lib` default would stop an ordinary user from starting Gossnab without configuration (`G-5`, `STO-6`).

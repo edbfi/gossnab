@@ -36,5 +36,5 @@ def logging_config(log: Log) -> dict[str, object]:
         "formatters": formatters,
         "handlers": {"console": {"class": "logging.StreamHandler", "formatter": log.format}},
         "root": {"handlers": ["console"], "level": log.level.upper()},
-        "loggers": {},
+        "loggers": {},  # replaces Granian's own, whose handlers are not defined here
     }

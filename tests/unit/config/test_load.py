@@ -34,7 +34,7 @@ def test_cfg_1_environment_wins_over_file_over_defaults(config: Path) -> None:
 @pytest.mark.parametrize(
     ("text", "environ", "key"),
     [
-        ("[server]\nprot = 1", {}, "server"),
+        ("[server]\nprot = 1", {}, "server.prot"),
         ("server = 1", {}, "server"),
         ("[server]\nport = '1'", {}, "server.port"),
         ("[server]\nhost = 'localhost'", {}, "server.host"),
@@ -50,7 +50,8 @@ def test_cfg_1_environment_wins_over_file_over_defaults(config: Path) -> None:
         ("[server]\nsource_url = 'https://x/>'", {}, "server.source_url"),
         ("[storage]\ndirectory = ''", {}, "storage.directory"),
         ("[sections.google-ultra]\nenabled = 1", {}, "sections.google-ultra.enabled"),
-        ("[sections.codex-pro]\nenabled = false", {}, "sections.codex-pro"),
+        ("[sections.codex-pro]\nenabled = false", {}, "sections.codex-pro.enabled"),
+        ("", {"GOSSNAB_CPA_KEY": "k"}, "cpa.url"),
         ("[sections.antigravity]", {}, "sections.antigravity"),
         ("[servr]", {}, "servr"),
         ("[codex]\nclient_version = '1.2.3-beta'", {}, "codex.client_version"),
@@ -103,3 +104,6 @@ def test_cfg_8_default_directory(state_home: str | None, monkeypatch: pytest.Mon
     environ = {} if state_home is None else {"XDG_STATE_HOME": state_home}
     assert load_settings(environ).storage.directory == Path("/home/someone/.local/state/gossnab")
     assert load_settings({"XDG_STATE_HOME": "/s"}).storage.directory == Path("/s/gossnab")
+    monkeypatch.setenv("HOME", "relative")
+    with pytest.raises(SettingsError, match=r"^storage\.directory: "):
+        _ = load_settings({})

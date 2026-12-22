@@ -140,11 +140,12 @@ def _state_directory(environ: Mapping[str, str]) -> str:
     if configured.is_absolute():
         return str(configured / "gossnab")
     try:
-        return str(Path.home() / ".local" / "state" / "gossnab")
+        home = Path.home()
     except RuntimeError:
-        raise SettingsError(
-            "storage.directory: must be set, as there is no home directory"
-        ) from None
+        home = Path()
+    if not home.is_absolute():
+        raise SettingsError("storage.directory: must be set, as there is no home directory")
+    return str(home / ".local" / "state" / "gossnab")
 
 
 def _convert[T](
@@ -163,6 +164,8 @@ def _convert[T](
         # msgspec writes "problem - at `$.key`".
         problem, _, location = str(error).partition(" - at ")
         key = f"{prefix}{name}{location.strip('`').removeprefix('$')}"
+        if field := re.search(r"(?:unknown|required) field `(.+)`", problem):
+            key = f"{key}.{field[1]}"
         raise SettingsError(f"{origins.get(key, key)}: {problem}") from None
 
 
@@ -172,9 +175,12 @@ def _sections(tables: dict[str, object]) -> Sections:
             raise SettingsError(f"sections.{name}: Gossnab does not add models to this section")
     return Sections(
         automatic={
-            name: _convert(tables, name, AutomaticSection, {}, "sections.") for name in AUTOMATIC
+            name: _convert(tables, name, AutomaticSection, {}, "sections.")
+            for name in sorted(AUTOMATIC)
         },
-        codex={name: _convert(tables, name, CodexSection, {}, "sections.") for name in CODEX},
+        codex={
+            name: _convert(tables, name, CodexSection, {}, "sections.") for name in sorted(CODEX)
+        },
     )
 
 

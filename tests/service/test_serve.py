@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import http.client
+import json
 import os
 import signal
 import socket
@@ -23,6 +24,7 @@ def free_port() -> int:
 @contextmanager
 def running(config: Path) -> Generator[subprocess.Popen[bytes]]:
     environ = {name: text for name, text in os.environ.items() if not name.startswith("GOSSNAB_")}
+    environ["GOSSNAB_CONFIG"] = "/nonexistent"  # --config wins (CFG-1)
     command = [sys.executable, "-m", "gossnab", "serve", "--config", config.name]
     process = subprocess.Popen(
         command, cwd=config.parent, env=environ, process_group=0, stderr=subprocess.PIPE
@@ -46,7 +48,9 @@ def link_header(process: subprocess.Popen[bytes], port: int) -> str | None:
             time.sleep(0.1)
         finally:
             connection.close()
-    raise AssertionError("the service did not answer")
+    process.kill()
+    _, log = process.communicate()
+    raise AssertionError(f"the service did not answer: {log.decode()}")
 
 
 needs_proc = pytest.mark.skipif(sys.platform != "linux", reason="finds the worker through /proc")
@@ -69,7 +73,7 @@ def config(tmp_path: Path, port: int) -> Path:
     file = tmp_path / "own.toml"
     _ = file.write_text(
         f'[server]\nport = {port}\nsource_url = "https://example.org/fork"\n'
-        + f'[storage]\ndirectory = "{tmp_path}"\n'
+        + f'[storage]\ndirectory = "{tmp_path}"\n[log]\nformat = "json"\n'
     )
     return file
 
@@ -78,7 +82,10 @@ def test_example_24_the_worker_uses_the_given_file(config: Path, port: int) -> N
     with running(config) as process:
         assert link_header(process, port) == '<https://example.org/fork>; rel="source"'
         process.send_signal(signal.SIGTERM)
-        assert process.wait(timeout=10) == 0  # ARC-5
+        _, log = process.communicate(timeout=10)
+        assert process.returncode == 0  # ARC-5
+    lines = [cast("dict[str, str]", json.loads(line)) for line in log.splitlines()]
+    assert {"time", "level", "logger", "message"} <= lines[0].keys()
 
 
 @needs_proc
