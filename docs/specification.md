@@ -626,14 +626,15 @@ exclude = ["gemini-4-carbon"]
 | `GOSSNAB_CPA_KEY`, `GOSSNAB_CPA_KEY_FILE` | The key or its file |
 | `GOSSNAB_CODEX_ENABLED` | `[codex] enabled` |
 
-- **CFG-1** Order of precedence: environment, file, defaults.
+- **CFG-1** Order of precedence: environment, file, defaults. `--config` wins over `GOSSNAB_CONFIG`.
 - **CFG-2** Unknown keys, wrong types and contradictions are startup errors naming the exact key.
+- **CFG-9** `host` is an IP address, because Granian does not accept names or interface suffixes such as `%eth0` **[V]**. File paths must not be empty.
 - **CFG-3** A key written directly in the TOML file is rejected. Use a key file or the environment variable, not both.
-- **CFG-4** A key is stripped of one trailing newline. An empty or multi-line key in the environment variable is a startup error. An unusable key *file* is not: it may appear or be corrected later, so it is reported as `cpa_key_unusable` and handled by `KEY-4`. A CPA URL without a key or key file, or the reverse, is a startup error.
-- **CFG-5** The CPA URL must be HTTP(S), without user info, query or fragment. A path prefix is allowed. Plain HTTP is accepted only for loopback, private and carrier-grade NAT addresses, host names without a dot, and names ending in `.local`, `.lan`, `.internal` or `.home.arpa`. Anything else needs HTTPS, because the key gives full control of CPA.
+- **CFG-4** A key is stripped of one trailing newline. A key in the environment variable that is blank, has more than one line or contains characters that cannot be printed is a startup error. An unusable key *file* is not: it may appear or be corrected later, so it is reported as `cpa_key_unusable` and handled by `KEY-4`. A CPA URL without a key or key file, or the reverse, is a startup error.
+- **CFG-5** The CPA URL must be HTTP(S), without user info, query or fragment. A path prefix is allowed. Plain HTTP is accepted only for loopback, private and carrier-grade NAT addresses, host names without a dot (but not bare numbers, which resolvers read as IPv4 addresses), and names ending in `.local`, `.lan`, `.internal` or `.home.arpa`. Anything else needs HTTPS, because the key gives full control of CPA.
 - **CFG-6** Intervals, deadlines and size caps are constants, not settings. Add a setting only when a real need appears.
 - **CFG-8** The default storage directory is `$XDG_STATE_HOME/gossnab`, or `~/.local/state/gossnab` when that variable is unset, empty or relative, as the XDG specification requires. The image sets `GOSSNAB_DATA_DIR=/config/data` and `GOSSNAB_HOST=0.0.0.0`. A fixed `/var/lib` default would stop an ordinary user from starting Gossnab without configuration (`G-5`, `STO-6`).
-- **CFG-7** Configuration is read at startup only. Changing it needs a restart, which takes about a second and causes no gap in CPA.
+- **CFG-7** Configuration is read at startup only. SIGHUP is ignored, because Granian would answer it by starting a worker that reads the file again while the supervisor keeps the old settings **[V]**. Changing it needs a restart, which takes about a second and causes no gap in CPA.
 
 ### 11.1 Command line
 
@@ -691,7 +692,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
-- **STO-8** Gossnab holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
+- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -770,6 +771,7 @@ gossnab/
     config/           configuration
       settings.py       settings types and defaults
       load.py           file, environment, precedence, errors
+      urls.py           checks of configured URLs (CFG-5)
     sources/          turning downloaded bytes into checked records
       official.py  models_dev.py  ultra_page.py  codex_version.py
     additions/        which models are added, and their entries
@@ -803,6 +805,7 @@ gossnab/
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication
+      logs.py           log format and level
     web/              incoming HTTP
       app.py  catalogs.py  health.py  status.py
     cli/              commands
@@ -962,17 +965,17 @@ Gossnab follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci), the owner's sha
 
 This comes first (M0), because later PRs depend on it. It follows `edbfi-ci/SETUP.md`. The order matters: auto-merge without a ruleset merges at once.
 
-State on 2026-12-22 **[V]**: public; Actions enabled with a read-only default token; secret scanning and push protection on. Both secrets below are stored, and `pullfrog.yml` is on `main`. There is no ruleset. SHA pinning, auto-merge, branch deletion, sign-off, Dependabot alerts and security updates are off, and all three merge methods are allowed.
+State on 2026-12-22 **[V]**: everything below is done, except the owner's checks in steps 4 and 6.
 
 | Step | Who | Action |
 |---|---|---|
-| 1 | Agent | First PR: project skeleton with `/health` and a minimal `/status`, this document, and all files of 15.6 **except** `dependabot-auto-merge.yml` and `live.yml`. Merge it once `ci-ok` and `pr-policy` pass |
-| 2 | Agent, once the owner agrees | Apply the settings and the ruleset below, except Dependabot alerts and security updates |
+| 1 | Done | First PR (#2): project skeleton with `/health` and a minimal `/status`, this document, and all files of 15.6 **except** `dependabot-auto-merge.yml` and `live.yml` |
+| 2 | Done | Apply the settings and the ruleset below, except Dependabot alerts and security updates |
 | 3 | Done | `gossnab` was added to the two access tokens and the secrets below were stored on 2026-12-22 |
 | 4 | Done, except for one check by the **owner** | Pullfrog is active, `pullfrog.yml` was merged in PR #1, and the review prompt and the settings that its command line offers follow `edbfi-ci`. Still to do in its console: turn off `oss`, and compare the bot PR and base branch switches with `pullfrog-settings.json` |
-| 5 | Agent | Second PR: `dependabot-auto-merge.yml` |
-| 6 | Agent, once the owner agrees | Turn on Dependabot alerts, then security updates. Grouped security updates can only be set in the web interface |
-| 7 | Agent | Check the result: run `immortality.yml` by hand, and comment `@dependabot recreate` on any Dependabot PR opened before step 5. The first new Dependabot PR should merge without help, but M0 does not wait for one |
+| 5 | Done | Second PR (#3): `dependabot-auto-merge.yml` |
+| 6 | Done, except for one switch by the **owner** | Turn on Dependabot alerts, then security updates. Grouped security updates can only be set in the web interface |
+| 7 | Done | Check the result: `immortality.yml` ran by hand, and the first Dependabot PR (#4) merged without help |
 
 **Secrets**
 
@@ -981,7 +984,7 @@ State on 2026-12-22 **[V]**: public; Actions enabled with a read-only default to
 | `DEPENDENCY_AUTOMERGE_TOKEN` | **Dependabot**, never Actions | `edbfi-dependabot-auto-merge`: Contents, Pull requests and Workflows, read and write | `dependabot-auto-merge.yml` |
 | `IMMORTALITY_TOKEN` | Actions | `edbfi-workflow-immortality`: Actions read and write, Metadata read | `immortality.yml` |
 
-Both are existing fine-grained tokens with `gossnab` in their repository list. GitHub accepted both as valid when they were stored. Their permissions are proven by the first `immortality.yml` run and the first Dependabot PR. GitHub never shows a token or secret again. If the owner did not keep a value, the token must be regenerated, and the secret then replaced in **every** repository that uses it. To replace one, the owner enters the value in a prompt, never in a chat or on a command line:
+Both are existing fine-grained tokens with `gossnab` in their repository list. GitHub accepted both as valid when they were stored. The first `immortality.yml` run and the first Dependabot PR proved their permissions. GitHub never shows a token or secret again. If the owner did not keep a value, the token must be regenerated, and the secret then replaced in **every** repository that uses it. To replace one, the owner enters the value in a prompt, never in a chat or on a command line:
 
 ```sh
 gh secret set DEPENDENCY_AUTOMERGE_TOKEN --app dependabot --repo edbfi/gossnab
@@ -1001,7 +1004,7 @@ Nothing else is needed here; the Docker repository has its own secrets (15.8). P
 
 ### 15.8 Docker repository
 
-The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. A complete draft of the `nightly` branch exists. It has exactly the template's layout, and it was built and run on the real base image with local Gossnab sources on amd64 **[V]**.
+The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. The `nightly` branch has exactly the template's layout. CI builds and tests the image on both architectures. The published amd64 image is then pulled and checked by hand: it starts, answers and stops cleanly **[V]**. A one-off run on GitHub's ARM machines showed the same for arm64 **[V]**. Nothing is built locally for this, and arm64 counts as working when its CI build passes (owner's decision).
 
 **Layout**
 
@@ -1038,20 +1041,20 @@ gossnab-docker/
 
 Compared with an image built here, the Hotio structure means that the container starts as root and then switches to `PUID`, uses a writable root file system, and has no provenance attestation. The owner accepts this for consistency with the other images.
 
-**When.** The repository already exists, so that the access tokens can include it. `nightly` is pushed right after the first PR of M0 is merged, because the image needs an installable application that answers `/status`. Only `nightly` publishes at first, so the owner can run every milestone on their own server. `release` starts publishing with the first Gossnab release (M5).
+**When.** Only `nightly` publishes at first, so the owner can run every milestone on their own server. `release` starts publishing with the first Gossnab release (M5).
 
 **Setup**
 
 | Step | Who | Action |
 |---|---|---|
-| 1 | **Owner** | Approve the draft |
+| 1 | Done | The owner approved the draft |
 | 2 | Done | `edbfi/gossnab-docker` was created on 2026-12-22 with default branch `release` and the settings below. `release` holds only the licence, README, logo, `.git*` files, `immortality.yml` and `pullfrog.yml` |
-| 3 | Done, except for Pullfrog | Both access tokens include `gossnab-docker`, and the three secrets below are stored. The **owner** still has to activate the repository in Pullfrog's console and turn off `oss` there |
+| 3 | Done, except for one switch | Both access tokens include `gossnab-docker`, and the three secrets below are stored. Pullfrog is active; the **owner** still has to turn off `oss` in its console |
 | 4 | Done | The Pullfrog settings and review prompt of `edbfi-ci` are applied |
-| 5 | Agent, after the first PR of M0 | Run `./build.sh update` on the draft, so `meta.json` holds a real commit, and push it as `nightly`, with the full URL because `pushurl` is blocked (step 8). Check the build on both architectures. Then add `call-update.yml` to `release`, but **not** `call-build.yml`: there is no release to build. GitHub runs schedules only from the default branch |
-| 6 | **Owner** | Set the new GHCR package to public. New packages are private at first **[A]** |
-| 7 | Agent | Run `call-update` by hand and check its `nightly` job. Until step 9, its `release` job changes nothing: that branch has no `meta.json` and no image, so "Update packages.txt" reports an error that does not fail the run. `immortality` already ran successfully on 2026-12-22 |
-| 8 | Agent | PR to `edbfi-ci`: add `gossnab-docker` to the Hotio family in `AGENTS.md`. Set `remote.origin.pushurl` to `no-push-allowed` in every clone, as that file requires |
+| 5 | Done | Push the draft as `nightly`, with a real commit in `meta.json` and with the full URL because `pushurl` is blocked (step 8). Then add `call-update.yml` to `release`, but **not** `call-build.yml`: there is no release to build. GitHub runs schedules only from the default branch |
+| 6 | Not needed | The GHCR package was public from the start **[V]** |
+| 7 | Done | Run `call-update` by hand and check its `nightly` job. Until step 9, its `release` job changes nothing, because that branch has no `meta.json` and no image. `immortality` ran successfully too |
+| 8 | Done | `gossnab-docker` is in the Hotio family in `edbfi-ci`'s `AGENTS.md`. Set `remote.origin.pushurl` to `no-push-allowed` in every clone, as that file requires |
 | 9 | Agent, at M5 | After the first Gossnab release, add `call-build.yml` and the image files to `release` through a PR from `workflows`, with the release `version__command`, `"latest": true`, the description `Releases` and `:release` in the README's Compose example. Run `./build.sh update` before opening it, and check that `version` in `meta.json` equals the published tag: the merge builds that version at once |
 
 **Secrets,** all in the Actions store:
@@ -1136,7 +1139,7 @@ Synthetic data, with `released_after` at its default.
 
 | | Scope | Done when |
 |---|---|---|
-| **M0** | Project skeleton (15.4), CI (15.6), GitHub setup (15.7), empty service with `/health`, `Link` header, configuration loading and a minimal `/status`; `AGENTS.md` and the structure test (15.3); Docker repository with its `nightly` channel (15.8) | All steps of 15.7 and steps 1 to 8 of 15.8 are done; `ci-ok` is green; the nightly image starts, answers and stops cleanly on amd64 **and arm64**; example 24 passes |
+| **M0** | Project skeleton (15.4), CI (15.6), GitHub setup (15.7), empty service with `/health`, `Link` header, configuration loading and a minimal `/status`; `AGENTS.md` and the structure test (15.3); Docker repository with its `nightly` channel (15.8) | All steps of 15.7 and steps 1 to 8 of 15.8 are done; `ci-ok` is green; the nightly image passes CI on amd64 **and arm64**, and the published amd64 image starts, answers and stops cleanly; example 24 passes |
 | **M1** | Official catalogs: fetching, holds, storage, serving | CPA runs from Gossnab with no difference from the official catalogs |
 | **M2** | Automatic additions, manual models, `/status`, `gossnab check`, `live.yml` | Examples 1 to 7, 13, 15 to 17, 21, 22 and 25 pass, without the reload in example 2; live results match the table in 1.1, allowing for upstream changes; Antigravity checked with a real account |
 | **M3** | CPA reloads and key protection | Example 11 and the reload in example 2 pass; reload confirmed against a real CPA |
