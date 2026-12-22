@@ -53,7 +53,9 @@ def check_answers(port: int) -> None:
 
 def install(environment: Path, environ: dict[str, str]) -> None:
     """Install the locked dependencies, already cached by `uv sync`, and then the built wheel."""
-    [wheel] = (ROOT / "dist").glob("gossnab-*.whl")
+    # `uv build` keeps the wheels of earlier versions.
+    version = subprocess.check_output(["uv", "version", "--short"], cwd=ROOT, text=True).strip()
+    wheel = ROOT / "dist" / f"gossnab-{version}-py3-none-any.whl"
     sync = ["uv", "sync", "--quiet", "--locked", "--offline", "--no-dev", "--no-install-project"]
     target = {"UV_PROJECT_ENVIRONMENT": str(environment)}
     _ = subprocess.run(sync, cwd=ROOT, env=environ | target, check=True)

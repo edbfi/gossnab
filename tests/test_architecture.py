@@ -30,13 +30,17 @@ PURE = {"catalog", "sources", "additions", "codex", "assembly"}
 IO_MODULES = {
     "aiohttp",
     "asyncio",
+    "glob",
     "granian",
     "http",
     "litestar",
     "os",
     "random",
+    "secrets",
     "shutil",
     "socket",
+    "sqlite3",
+    "ssl",
     "subprocess",
     "tempfile",
     "time",
@@ -106,4 +110,6 @@ def test_module_follows_the_structure(path: Path) -> None:
                 assert is_within(rest, "config.settings"), "STR-4: only the settings types"
         assert FRAMEWORK_OWNER.get(top, package) == package, f"STR-7: {top} outside its package"
         for module in forbidden_io(path):
-            assert not is_within(name, module), f"STR-4: no I/O in this module ({module})"
+            # `import urllib` gives access to urllib.request too.
+            reaches = is_within(name, module) or is_within(module, name)
+            assert not reaches, f"STR-4: no I/O in this module ({module})"

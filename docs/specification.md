@@ -558,7 +558,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 - **WEB-1** Every path supports GET and HEAD. Litestar answers 405 to HEAD on a plain GET handler **[V]**, so both methods must be declared. HEAD returns the same headers, including the right `Content-Length`, and no body.
 - **WEB-2** Catalog responses are pre-built bytes with `Content-Type: application/json`, `Cache-Control: no-cache` and a strong `ETag` derived from the SHA-256 of the content.
 - **WEB-3** Conditional requests are not implemented. CPA sends no validators and treats 304 as an error, so it would be unused code. The `ETag` still identifies a revision.
-- **WEB-4** Other methods return 405 and other paths 404, with short JSON bodies. This includes OPTIONS, which Litestar otherwise answers with 204 **[V]**. Litestar ignores repeated and trailing slashes, so `/status/` is `/status`; that is harmless. API documentation routes are disabled.
+- **WEB-4** Other methods return 405 and other paths 404, with short JSON bodies. This includes OPTIONS, which Litestar otherwise answers with 204 **[V]**. A 405 carries `Allow: GET, HEAD`. Litestar ignores repeated and trailing slashes, so `/status/` is `/status`; that is harmless. API documentation routes are disabled.
 - **WEB-5** Every response carries `Link: <source URL>; rel="source"` to satisfy section 13 of the AGPL. The URL is configurable for modified versions.
 - **WEB-6** There is no authentication, since CPA cannot send any. The default bind address is `127.0.0.1`.
 
@@ -691,6 +691,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
+- **STO-8** Gossnab holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -1236,7 +1237,13 @@ All **[V]** in source. Only the fields Gossnab uses are shown; others are ignore
   "auth_index": "a1b2",
   "method": "GET",
   "url": "https://chatgpt.com/backend-api/codex/models?client_version=0.179.0",
-  "header": { "Authorization": "Bearer $TOKEN$", "Accept": "application/json" }
+  "header": {
+    "Accept": "application/json",
+    "Authorization": "Bearer $TOKEN$",
+    "Chatgpt-Account-Id": "…",
+    "Originator": "codex_cli_rs",
+    "User-Agent": "codex_cli_rs/0.179.0"
+  }
 }
 ```
 

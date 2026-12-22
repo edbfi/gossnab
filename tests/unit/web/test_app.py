@@ -21,6 +21,7 @@ def test_web_4_and_web_5(method: str, path: str, expected: int) -> None:
     assert response.status_code == expected
     assert response.headers["content-type"] == "application/json"
     assert response.headers["link"] == f'<{SOURCE_URL}>; rel="source"'
+    assert response.headers.get("allow") == ("GET, HEAD" if expected == 405 else None)
 
 
 @pytest.mark.parametrize("path", ["/health", "/status"])
