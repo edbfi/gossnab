@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The official catalogs from a fake upstream to the publication, without waiting."""
+
+import asyncio
+import json
+import os
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import cast
+lazy from collections.abc import AsyncGenerator, Awaitable, Callable
+lazy from pathlib import Path
+
+from tests.support.catalogs import client, general
+from tests.support.upstream import Upstream, upstream
+
+from gossnab.net.fetch import open_session
+from gossnab.service.clock import Clock
+from gossnab.service.lifecycle import Service
+from gossnab.service.problems import current_problems
+from gossnab.sources.table import Source
+
+
+class World:
+    """One service whose sources are checked when the test says so."""
+
+    def __init__(self, fake: Upstream, directory: Path) -> None:
+        self.fake: Upstream = fake
+        self.now: datetime = datetime(2026, 12, 1, tzinfo=UTC)
+        self.directory: Path = directory
+        self.service: Service = self.restart()
+
+    def restart(self, clock: Clock | None = None) -> Service:
+        def source(name: str) -> Source:
+            url = self.fake.url
+            return Source(
+                name=name,
+                url=f"{url}/primary/{name}",
+                mirror=f"{url}/mirror/{name}",
+                interval=300,
+                deadline=5,
+                max_bytes=1 << 20,
+            )
+
+        self.service = Service(
+            self.directory,
+            general=source("general"),
+            client=source("client"),
+            clock=clock or Clock(now=lambda: self.now, random=lambda: 0.5),
+        )
+        return self.service
+
+    async def check(self, minutes: int = 5) -> float:
+        self.now += timedelta(minutes=minutes)
+        async with open_session() as session:
+            wait = await self.service.general.check(session)
+            _ = await self.service.client.check(session)
+        self.service.builder.build()
+        return wait
+
+    def served(self, section: str) -> list[str]:
+        document = self.service.builder.publication.general
+        assert document is not None
+        sections = cast("dict[str, list[dict[str, str]]]", json.loads(document.body))
+        return [entry["id"] for entry in sections[section]]
+
+
+def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
+    @asynccontextmanager
+    async def world() -> AsyncGenerator[World]:
+        async with upstream() as fake:
+            fake.documents = {"/primary/general": general(), "/primary/client": client()}
+            yield World(fake, directory)
+
+    async def run() -> None:
+        async with world() as here:
+            await test(here)
+
+    asyncio.run(run())
+
+
+def test_example_6_a_duplicate_holds_one_section(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        _ = await world.check()
+        broken = general(claude=["x", "x"], gemini=["model-a", "model-b", "new"])
+        world.fake.documents["/primary/general"] = broken
+        _ = await world.check()
+        assert world.served("claude") == ["model-a", "model-b"]
+        assert world.served("gemini") == ["model-a", "model-b", "new"]
+        assert current_problems(world.service) == ["section_held"]
+
+    scenario(test, tmp_path)
+
+
+def test_example_7_a_hold_ends_although_the_etag_is_known(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        _ = await world.check()
+        _ = await world.check()
+        world.fake.documents["/primary/general"] = general(claude=["x", "x"])
+        _ = await world.check()
+        world.fake.documents["/primary/general"] = general()
+        _ = await world.check()
+        assert not current_problems(world.service)
+        validators = [r.validator for r in world.fake.requests if r.path == "/primary/general"]
+        # Only the check after the hold began goes out without a validator (OFF-6).
+        assert [validator is not None for validator in validators] == [False, True, True, False]
+
+    scenario(test, tmp_path)
+
+
+def test_example_13_an_incomplete_first_document_is_not_served_or_stored(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents = {"/primary/general": b'{"gemini": []}'}
+        _ = await world.check()
+        assert world.service.builder.publication.general is None
+        assert os.listdir(tmp_path) == []
+
+    scenario(test, tmp_path)
+
+
+def test_src_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        _ = await world.check()
+        newer = general(claude=["newer"])
+        world.fake.documents = {"/mirror/general": newer}
+        assert [await world.check() for _ in range(2)] == [60, 120]
+        assert world.served("claude") == ["model-a", "model-b"]
+        assert await world.check() == 300
+        assert world.served("claude") == ["newer"]
+        world.fake.documents["/primary/general"] = newer
+        world.fake.requests.clear()
+        _ = await world.check()
+        # The snapshot came from the mirror, whose ETag means nothing to the primary.
+        assert [r.validator for r in world.fake.requests if "general" in r.path] == [None]
+
+    scenario(test, tmp_path)
+
+
+def test_src_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents = {"/mirror/general": general()}
+        _ = await world.check()
+        assert world.served("claude") == ["model-a", "model-b"]
+
+    scenario(test, tmp_path)
+
+
+def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        os.chmod(tmp_path, 0o500)
+        _ = await world.check()
+        assert world.served("claude")
+        assert current_problems(world.service) == ["storage_failed"]
+        os.chmod(tmp_path, 0o700)
+        _ = await world.check()
+        assert not current_problems(world.service)
+        assert set(os.listdir(tmp_path)) == {"official-general.json", "official-client.json"}
+
+    scenario(test, tmp_path)
+
+
+def test_p_5_a_restart_during_an_outage_serves_the_snapshots(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        _ = await world.check()
+        before = world.service.builder.publication
+        world.fake.documents = {}
+        service = world.restart()
+        async with service.running():
+            after = service.builder.publication
+        assert after.general is not None and before.general is not None
+        assert after.client is not None and before.client is not None
+        assert after.general.body == before.general.body
+        assert after.client.body == before.client.body
+        world.now += timedelta(hours=6, minutes=1)
+        assert current_problems(service) == ["official_stale"]
+
+    scenario(test, tmp_path)
+
+
+def test_arc_2_changes_are_published_by_the_running_service(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        waits: list[float] = []
+        published = asyncio.Event()
+
+        async def sleep(seconds: float) -> None:
+            waits.append(seconds)
+            if service.builder.publication.client is not None:
+                published.set()
+            await asyncio.sleep(0 if seconds <= 2 else 60)
+
+        service = world.restart(Clock(sleep=sleep))
+        async with asyncio.timeout(5), service.running():
+            _ = await published.wait()
+        assert world.served("claude") == ["model-a", "model-b"]
+        assert 2 in waits
+
+    scenario(test, tmp_path)

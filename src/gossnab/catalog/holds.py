@@ -14,6 +14,8 @@ from gossnab.catalog.strict_json import MAX_BYTES
 PATIENCE = timedelta(hours=24)
 # A smaller section may lose any number of entries but its last (OFF-3).
 SHRINK_MINIMUM = 8
+# A reason can quote an ID, which upstream could make very long.
+LONGEST_REASON = 200
 
 
 class Hold(Struct, frozen=True, kw_only=True):
@@ -68,7 +70,7 @@ def accept(
         try:
             ids = section_ids(sections.get(name))
         except ValueError as error:
-            reason, invalid = f"invalid: {error}", True
+            reason, invalid = f"invalid: {error}"[:LONGEST_REASON], True
         else:
             reason, invalid = _loss(name, section_ids(previous.sections.get(name)), ids), False
         if reason is None:

@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Keeps the snapshot of one source up to date (6.1)."""
+
+import asyncio
+import logging
+from datetime import datetime, timedelta
+from typing import Protocol
+lazy from collections.abc import Callable
+
+from gossnab.net.fetch import FetchError, fetch
+from gossnab.net.retry import next_wait
+lazy from gossnab.net.fetch import Session
+lazy from gossnab.service.clock import Clock
+lazy from gossnab.sources.table import Source
+
+FAILURES_BEFORE_MIRROR = 3
+LONGEST_REASON = 200
+
+logger = logging.getLogger(__name__)
+
+
+class Snapshot(Protocol):
+    @property
+    def validator(self) -> str | None: ...
+
+
+class Poller[S: Snapshot]:
+    """Fetches, judges and saves; `read` raises ValueError to reject a document."""
+
+    def __init__(
+        self,
+        source: Source,
+        *,
+        read: Callable[[S | None, bytes, str | None, datetime], S],
+        save: Callable[[S], None],
+        changed: Callable[[], None],
+        clock: Clock,
+    ) -> None:
+        self.source: Source = source
+        self.snapshot: S | None = None
+        self.last_check: datetime | None = None
+        self.last_success: datetime | None = None
+        self.next_check: datetime | None = None
+        self.error: str | None = None
+        self.storage_failed: bool = False
+        self._read: Callable[[S | None, bytes, str | None, datetime], S] = read
+        self._save: Callable[[S], None] = save
+        self._saved: S | None = None
+        self._changed: Callable[[], None] = changed
+        self._clock: Clock = clock
+        self._failures: int = 0
+
+    def restore(self, snapshot: S | None) -> None:
+        """Start from what an earlier run saved."""
+        self.snapshot = self._saved = snapshot
+
+    async def check(self, session: Session) -> float:
+        """Check the source once; return the seconds until the next check."""
+        self.last_check = self._clock.now()
+        retry_after = None
+        try:
+            validator = None if self.snapshot is None else self.snapshot.validator
+            await self._update(session, self.source.url, validator)
+        except (FetchError, ValueError) as error:
+            self._failures += 1
+            self.error = str(error)[:LONGEST_REASON]
+            retry_after = error.retry_after if isinstance(error, FetchError) else None
+            logger.warning("%s: %s", self.source.name, self.error)
+            await self._try_mirror(session)
+        else:
+            self._failures = 0
+            self.error = None
+        await self._store()
+        wait = next_wait(self._failures, self.source.interval, retry_after, self._clock.random())
+        self.next_check = self._clock.now() + timedelta(seconds=wait)
+        return wait
+
+    async def _try_mirror(self, session: Session) -> None:
+        # Not at the first failure: the mirror may be older than what is served already.
+        due = self.snapshot is None or self._failures >= FAILURES_BEFORE_MIRROR
+        if self.source.mirror is None or not due:
+            return
+        try:
+            await self._update(session, self.source.mirror, None)
+        except (FetchError, ValueError) as error:
+            logger.warning("%s: mirror: %s", self.source.name, str(error)[:LONGEST_REASON])
+
+    async def _update(self, session: Session, url: str, validator: str | None) -> None:
+        download = await fetch(
+            session,
+            url,
+            deadline=self.source.deadline,
+            max_bytes=self.source.max_bytes,
+            etag=validator,
+        )
+        now = self._clock.now()
+        if download is not None:
+            # An ETag is only good for the host that issued it.
+            etag = download.etag if url == self.source.url else None
+            snapshot = self._read(self.snapshot, download.body, etag, now)
+            if snapshot != self.snapshot:
+                self.snapshot = snapshot
+                self._changed()
+        self.last_success = now
+
+    async def _store(self) -> None:
+        """Save a changed snapshot; one that could not be saved is tried again (STO-4, STO-6)."""
+        snapshot = self.snapshot
+        if snapshot is None or snapshot == self._saved:
+            return
+        try:
+            await asyncio.to_thread(self._save, snapshot)
+        except OSError as error:
+            self.storage_failed = True
+            logger.warning("%s: cannot save the snapshot: %s", self.source.name, error.strerror)
+        else:
+            self.storage_failed = False
+            self._saved = snapshot

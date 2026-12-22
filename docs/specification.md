@@ -202,8 +202,8 @@ flowchart LR
 
 ### 5.2 Startup
 
-1. Load and validate configuration. Any error exits with a clear message and a non-zero status.
-2. Load snapshots and evidence. A corrupt file is logged, renamed with a `.corrupt` suffix and ignored.
+1. Load and validate configuration, then prepare and lock the storage directory (`STO-6`, `STO-8`). Any error exits with a clear message and a non-zero status.
+2. Load snapshots and evidence. A corrupt or unreadable file is logged, renamed with a `.corrupt` suffix and ignored.
 3. If the official general snapshot is usable, build and serve immediately.
 4. Start polling. Sources are checked at once, not after their first interval. The first Codex pass waits (`CDX-17`).
 5. When the first live poll of every **public** source in 6.1 has finished or failed, and the build that includes the results is published, request one CPA reload if management access is configured (`NTF-2`).
@@ -694,7 +694,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
-- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
+- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. The lock is taken on the directory itself, so there is no lock file. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -767,7 +767,7 @@ gossnab/
     catalog/          the official documents, their sections and CPA's rules
       sections.py       the section table: modes, providers, ID patterns (7.1, 7.2)
       general.py        validation of the general catalog (3.2)
-      client.py         validation of the client catalog (CLI-2)
+      client.py         the client catalog and its validation (CLI-2)
       holds.py          section holds (6.2)
       strict_json.py    strict decoding (SRC-7)
     config/           configuration
@@ -775,6 +775,7 @@ gossnab/
       load.py           file, environment, precedence, errors
       urls.py           checks of configured URLs (CFG-5)
     sources/          turning downloaded bytes into checked records
+      table.py          the source table (6.1)
       official.py  models_dev.py  ultra_page.py  codex_version.py
     additions/        which models are added, and their entries
       admission.py      admission rules (7.2)
@@ -801,12 +802,16 @@ gossnab/
     storage/          files on disk
       atomic.py         safe writes (STO-3)
       snapshots.py      formats, versions, loading
+      lock.py           one process per directory (STO-8)
     service/          the running process
-      supervisor.py     task start, restart and shutdown
+      lifecycle.py      startup and shutdown (5.2)
+      clock.py          time and randomness, replaceable in tests
+      supervisor.py     keeping a task running (ARC-4)
       polling.py        source polling
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication
+      problems.py       the problem codes of 10.1
       logs.py           log format and level
     web/              incoming HTTP
       app.py  catalogs.py  health.py  status.py

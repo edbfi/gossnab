@@ -18,7 +18,7 @@
 
 Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves those catalogs plus entries for models that are released but not listed yet. Once the official entry arrives, Gossnab's own disappears.
 
-**Under development:** it starts and answers `/status`, but serves no catalogs yet. The [specification](docs/specification.md) describes what is coming.
+**Under development:** it serves the official catalogs unchanged. New models come next; see the [specification](docs/specification.md).
 
 ## Quick start
 
@@ -30,7 +30,15 @@ cd gossnab
 uv run gossnab serve
 ```
 
-Then open <http://127.0.0.1:8318/status>. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+Then point CLIProxyAPI at it:
+
+```yaml
+models:
+  catalog: http://127.0.0.1:8318/models.json
+  codex-catalog: http://127.0.0.1:8318/codex_client_models.json
+```
+
+<http://127.0.0.1:8318/status> shows what Gossnab is doing. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
 ## License
 

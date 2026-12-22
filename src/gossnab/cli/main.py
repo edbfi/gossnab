@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 
 from gossnab.config.load import CONFIG_VARIABLE, SettingsError, load_settings
+from gossnab.storage.lock import DirectoryError, lock_directory
 
 # Only the server needs Granian (15.2).
 lazy from gossnab.cli.serve import serve
@@ -30,7 +31,10 @@ def main() -> None:
         os.environ[CONFIG_VARIABLE] = str(Path(path).resolve())
     try:
         settings = load_settings(os.environ)
-    except SettingsError as error:
+        # The worker takes the lock for good. Trying it here gives a clear message.
+        with lock_directory(settings.storage.directory):
+            pass
+    except (SettingsError, DirectoryError) as error:
         raise SystemExit(f"gossnab: {error}") from None
 
     serve(settings)
