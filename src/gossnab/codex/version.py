@@ -6,7 +6,7 @@ import re
 from gossnab.codex.templates import official_templates
 lazy from gossnab.catalog.client import ClientSnapshot
 
-# The value goes into a URL and headers. The length limit keeps the numbers readable by int().
+# The value goes into a URL. The length limit keeps the numbers readable by int().
 VERSION = re.compile(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 
 

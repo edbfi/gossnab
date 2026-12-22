@@ -68,6 +68,8 @@ class CodexModel(Struct, frozen=True, kw_only=True):
     supported_in_api: bool
     priority: Int32
     support_verbosity: bool
+    context_window: Int64
+    max_context_window: Int64
     truncation_policy: Truncation
     experimental_supported_tools: list[str]
     supported_reasoning_levels: list[Level]
@@ -84,6 +86,7 @@ class CodexModel(Struct, frozen=True, kw_only=True):
     additional_speed_tiers: list[str] = []
     service_tiers: list[ServiceTier] = []
     default_service_tier: str | None = None
+    skill_catalog_layout: Literal["legacy", "descriptions", "descriptions_and_names"] | None = None
     auto_compact_token_limit: Int64 | None = None
     effective_context_window_percent: Int64 = 95
 
@@ -164,6 +167,18 @@ def agreed_template(
     return msgspec.json.decode(different.pop(), type=dict[str, object])
 
 
+def _field(value: object, official: Collection[object]) -> object:
+    """Return what is left of a field. An object without a member that all official ones have is
+    dropped: Codex may require that member, and rejects the whole list without it (CDX-24).
+    """
+    known = _known(value, official)
+    if is_object(known):
+        always = set[str].intersection(*(set(other) for other in filter(is_object, official)))
+        if not known.keys() >= always:
+            return MISSING
+    return known
+
+
 def _known(value: object, official: Collection[object]) -> object:
     """Return what is left of a value, given all official values in the same place."""
     alike = [other for other in official if json_type(other) is json_type(value)]
@@ -173,7 +188,7 @@ def _known(value: object, official: Collection[object]) -> object:
     if is_object(value):
         objects = list(filter(is_object, alike))
         members = {
-            name: _known(member, [other[name] for other in objects if name in other])
+            name: _field(member, [other[name] for other in objects if name in other])
             for name, member in value.items()
         }
         return {name: member for name, member in members.items() if member is not MISSING}

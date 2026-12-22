@@ -177,6 +177,7 @@ def test_sto_2_stored_metadata_is_checked(
         ('"models":["gpt-example"]', '"models":["gpt-missing"]'),
         ('"models":["gpt-example"]', '"models":["gpt-example","gpt-example"]'),
         ('"disagreed":{}', '"disagreed":{"a b":"2026-12-22T12:00:00Z"}'),
+        ('"disagreed":{}', '"disagreed":{"gpt-example":"2026-12-22T12:00:00Z"}'),
         ('"context_window":1000', '"context_window":0'),
     ],
 )

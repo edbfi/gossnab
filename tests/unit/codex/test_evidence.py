@@ -151,6 +151,40 @@ def test_cdx_12_a_mismatch_ends_when_all_agree_or_after_24_hours(other: str) -> 
     assert not agreeing.disagreed
 
 
+@pytest.mark.parametrize(
+    "first",
+    [
+        # Hidden for both, so no tier has the model yet.
+        (
+            answered("plus", template(visibility="hide", description="for A")),
+            answered("pro", template(visibility="hide", description="for B")),
+        ),
+        # Confirmed by one, but its tier is incomplete.
+        (
+            answered("plus", template()),
+            failed("plus"),
+            answered("pro", template(visibility="hide")),
+        ),
+        # Withheld for another reason in the same pass (CDX-16).
+        (answered("plus", template(description="anna@example.org")), answered("pro", template())),
+    ],
+)
+def test_cdx_12_a_difference_is_remembered_whatever_else_holds_the_model(
+    first: tuple[Outcome, ...],
+) -> None:
+    anna = Identifiers(["anna@example.org"])
+    before = collect(*first, identifiers=anna)
+    after = collect(
+        failed("plus"),
+        answered("pro", template()),
+        previous=before,
+        identifiers=anna,
+        now=NOW + HOUR,
+    )
+    assert models(after, "codex-pro") == ("gpt-example",)
+    assert after.models["gpt-example"].template is None
+
+
 @pytest.mark.parametrize("silent", ["plus", "pro"])
 def test_cdx_12_a_difference_between_answers_counts_although_another_is_silent(silent: str) -> None:
     mine, theirs = template(description="for A"), template(description="for B")

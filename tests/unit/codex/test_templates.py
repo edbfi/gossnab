@@ -10,6 +10,9 @@ lazy from gossnab.codex.templates import Template
 FILTERED: list[tuple[Template, list[Template], Template]] = [
         ({"a": 1, "b": 2}, [{"a": 5}], {"a": 1}),
         ({"a": 1, "b": 2}, [{"a": 5}, {"b": 5}], {"a": 1, "b": 2}),
+        # Codex may need what all official objects have in a place.
+        ({"a": {"b": 1}}, [{"a": {"b": 1, "c": 2}}, {"a": {"c": 1}}], {}),
+        ({"a": {"b": 1}}, [{"a": {"b": 1, "c": 2}}, {"a": {"b": 1}}], {"a": {"b": 1}}),
         # A field that is always null keeps its place, an item of a list does not.
         ({"a": "x", "b": ["x", None]}, [{"a": None, "b": [None]}], {"a": None, "b": [None]}),
         # JSON has one type for numbers, and a boolean is not a number.
@@ -80,6 +83,8 @@ def test_example_20_model_messages_need_instructions(messages: object) -> None:
         {"truncation_policy": {"mode": "tokens", "limit": 1.5}},
         {"input_modalities": ["text", "video"]},
         {"priority": 2**31},
+        {"context_window": 1000.0},
+        {"max_context_window": 1000.0},
         {"supported_reasoning_levels": [{"effort": "low"}]},
     ],
 )

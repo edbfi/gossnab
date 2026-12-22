@@ -138,9 +138,12 @@ def update_evidence(
     disagreed = {} if previous is None else _recent(previous.disagreed, now)
     models: dict[str, Model] = {}
     revealing: set[str] = set()
-    for slug in sorted(
-        {slug for tier in tiers.values() for slug in tier.models} | disagreed.keys()
-    ):
+    # Also models that no tier has yet: accounts may disagree before one is confirmed (CDX-12).
+    returned = {slug for outcome in outcomes for slug in outcome.answer or ()}
+    kept = {slug for tier in tiers.values() for slug in tier.models}
+    for slug in sorted(kept | disagreed.keys() | returned - official.keys()):
+        if not SLUG.fullmatch(slug):
+            continue
         given = [t for o in outcomes if o.answer is not None for t in o.answer.get(slug, ())]
         old = None if previous is None else previous.models.get(slug)
         having = {section for section, tier in tiers.items() if slug in tier.models}
@@ -159,9 +162,11 @@ def update_evidence(
         else:
             continue
         # A kept template is searched again, because there may be new credentials.
+        if not having:
+            continue
         if identifiers.occur_in([slug, given, model.template]):
             revealing.add(slug)
-        elif having:
+        else:
             models[slug] = model
     return Evidence(
         tiers={
@@ -172,7 +177,8 @@ def update_evidence(
             for section, tier in tiers.items()
         },
         models=models,
-        disagreed={slug: seen for slug, seen in disagreed.items() if slug not in revealing},
+        # The difference itself is remembered, but no name that tells something about an account.
+        disagreed={s: seen for s, seen in disagreed.items() if not identifiers.occur_in(s)},
         identifier_found=bool(revealing),
     )
 
@@ -197,7 +203,13 @@ def check_evidence(evidence: Evidence) -> None:
         limit, template = model.max_output_tokens, model.template
         if not SLUG.fullmatch(slug) or (limit is not None and not 0 < limit < 2**63):
             raise ValueError("a model is invalid")
-        if template is not None and (template.get("slug") != slug or not is_acceptable(template)):
+        if template is None:
+            continue
+        if (
+            slug in evidence.disagreed
+            or template.get("slug") != slug
+            or not is_acceptable(template)
+        ):
             raise ValueError("a template is invalid")
 
 

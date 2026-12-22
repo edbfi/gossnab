@@ -13,7 +13,7 @@ OFFICIAL = client(*(template(f"m-{i}", minimal_client_version=v) for i, v in enu
     [
         ("0.1.2", "0.179.0", "0.1.2"),
         ("auto", "0.179.0", "0.179.0"),
-        # CDX-14: only plain numbers go into a URL and headers.
+        # CDX-14: only plain numbers go into a URL.
         ("auto", "0.179.0-alpha.1", "0.177.0"),
         ("auto", "0.179.0\n", "0.177.0"),
         ("auto", "0.179", "0.177.0"),
