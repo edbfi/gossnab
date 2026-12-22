@@ -48,7 +48,7 @@ class Outcome(Struct, frozen=True, kw_only=True):
 class Tier(Struct, frozen=True, kw_only=True):
     # The slugs that every complete account confirmed, sorted.
     models: tuple[str, ...]
-    # When all accounts were last complete in one pass.
+    # When all accounts, except those that CPA had paused, were last complete in one pass.
     completed: Annotated[datetime, Meta(tz=True)]
 
     @property

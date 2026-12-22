@@ -198,11 +198,12 @@ def test_a_paused_account_is_left_alone_and_keeps_its_models(tmp_path: Path) -> 
     with_accounts(tmp_path, test)
 
 
-def restarted(world: World) -> None:
+async def restarted(world: World) -> None:
     service = world.restart()
     service.sources.restore()
     assert service.codex is not None
     service.codex.restore()
+    _ = await world.check(0)
 
 
 @pytest.mark.parametrize("status", [200, 401])
@@ -212,7 +213,7 @@ def test_a_restart_does_not_ask_the_accounts_again(tmp_path: Path, status: int) 
         cpa.accounts[1].status = status
         _ = await world.ask()
         for hours in (2, 1):
-            restarted(world)
+            await restarted(world)
             assert await world.ask(60) == hours * 3600
         assert len(cpa.relayed) == 2
         assert NEW in world.served("codex-plus")
@@ -231,8 +232,12 @@ def test_an_interrupted_pass_is_not_repeated_at_once(tmp_path: Path) -> None:
             _ = await world.ask(limit=0.5)
         cpa.answering.set()
         assert len(cpa.relayed) == 1
-        restarted(world)
+        await restarted(world)
         assert await world.ask() == 3 * 3600
+        module = world.service.codex
+        assert module is not None
+        # What /status shows: no pass has been completed yet.
+        assert (module.last_pass, module.version) == (None, "1.2.3")
 
     with_accounts(tmp_path, test)
 
@@ -243,7 +248,7 @@ def test_a_pass_without_any_request_does_not_delay_the_next(tmp_path: Path) -> N
         cpa.accounts[0].paused = True
         _ = await world.ask()
         cpa.accounts[0].paused = False
-        restarted(world)
+        await restarted(world)
         _ = await world.check()
         _ = await world.ask()
         assert len(cpa.relayed) == 1
@@ -270,8 +275,23 @@ def test_a_clock_that_was_set_back_does_not_prolong_the_wait(tmp_path: Path) -> 
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]
         _ = await world.ask()
-        restarted(world)
+        await restarted(world)
         assert await world.ask(-2 * 24 * 60) == 3 * 3600
+
+    with_accounts(tmp_path, test)
+
+
+def test_an_account_that_fails_ends_the_models_even_beside_a_paused_one(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        names = ("anna", "carla", "someone")
+        cpa.accounts = [Account(name, "plus", template(NEW)) for name in names]
+        _ = await world.ask()
+        cpa.accounts[0].paused = True
+        cpa.accounts[1].status = 503
+        _ = await world.ask(23 * 60)
+        assert NEW in world.served("codex-plus")
+        _ = await world.ask(2 * 60)
+        assert NEW not in world.served("codex-plus")
 
     with_accounts(tmp_path, test)
 

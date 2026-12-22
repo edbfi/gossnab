@@ -77,19 +77,12 @@ class CodexModule:
         self.saver.loaded(stored)
         self.evidence = stored and without_future(stored, self._clock.now())
         if self.evidence is not None and self.evidence.asked is not None:
-            self.last_pass = self.evidence.asked
             self._not_before = self.evidence.asked + timedelta(seconds=INTERVAL)
 
     async def step(self, session: Session) -> float:
         """Make one pass if it is possible; return the seconds until the next try."""
         # Also without a pass: a time that `restore` corrected must reach the file.
         await self.saver.store(self.evidence)
-        if self._not_before is not None:
-            remaining = (self._not_before - self._clock.now()).total_seconds()
-            self._not_before = None
-            if remaining > 0:
-                # Not longer, even if the clock has been set back in the meantime.
-                return self._schedule(min(remaining, INTERVAL))
         client = self._sources.client.snapshot
         npm = self._sources.codex_version
         if client is None or (self.asks_npm and npm.next_check is None):
@@ -100,6 +93,12 @@ class CodexModule:
         if self.version is None:
             self.error = "no client version is known"
             return self._schedule(WAIT_WHILE_STOPPED)
+        if self._not_before is not None:
+            remaining = (self._not_before - self._clock.now()).total_seconds()
+            self._not_before = None
+            if remaining > 0:
+                # Not longer, even if the clock has been set back in the meantime.
+                return self._schedule(min(remaining, INTERVAL))
         stopped = False
         try:
             await self._pass(session, client, self.version)
@@ -135,7 +134,7 @@ class CodexModule:
         self.incomplete = bool(result.failures)
         if result.failures:
             logger.warning(
-                "%d of %d Codex accounts gave no valid answer: %s",
+                "%d of %d Codex accounts are incomplete: %s",
                 len(result.failures),
                 len(result.outcomes),
                 "; ".join(sorted(set(result.failures))),

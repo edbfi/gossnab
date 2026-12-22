@@ -70,7 +70,7 @@ flowchart LR
 
 - **Official wins.** Once a model's official entry arrives, Gossnab drops its own.
 - **Codex models depend on your plan,** so they are added only if your own accounts have them. This needs a [management key](#with-a-management-key).
-- **Failures are harmless.** If a source is down, Gossnab serves what it had. Added Codex models are withdrawn if an account of that plan gives no answer for a day, unless CLIProxyAPI has only paused it and the others still have them. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
+- **Failures are harmless.** If a source is down, Gossnab serves what it had. Added Codex models are withdrawn after a day in which CLIProxyAPI or an account of that plan gave no valid answer. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
 
 ## With a management key
 
@@ -85,7 +85,7 @@ key_file = "/path/to/cpa_key"
 Pass the file with `uv run gossnab serve --config gossnab.toml`. The variables `GOSSNAB_CPA_URL` and `GOSSNAB_CPA_KEY_FILE` can replace it. If CLIProxyAPI runs on another host or in another container, it must allow remote management.
 
 - **The key gives full control of CLIProxyAPI.** Keep it in a file that only Gossnab can read. Gossnab never logs or shows it, and stops calling after it is rejected.
-- **Codex:** every three hours, CLIProxyAPI sends one read-only request per connected account to ask for its models. A restart does not make it ask sooner. Accounts that CLIProxyAPI has paused, for example after a rate limit, are left alone. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.
+- **Codex:** every three hours, CLIProxyAPI sends one read-only request per connected account to ask for its models. A restart does not make it ask sooner. Accounts that CLIProxyAPI has paused, for example after a rate limit, are left alone; the others of the plan then keep its models, but new ones wait. If an account stays paused, sign in again or remove it. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.
 
 If something does not arrive, look at `/status`.
 

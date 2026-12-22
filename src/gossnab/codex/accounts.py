@@ -71,7 +71,7 @@ def read_listing(data: bytes) -> Listing:
                     auth_index=Secret(index),
                     account_id=Secret(account),
                     plan=plan,
-                    # Not `quota_blocked`, which is also set if only one model is limited.
+                    # Not `quota_blocked`, which CPA always sets if one of several models is limited.
                     paused=bool(file.get("unavailable")),
                 )
             )

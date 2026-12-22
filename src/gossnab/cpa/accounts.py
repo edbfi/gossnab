@@ -35,7 +35,7 @@ class Pass(Struct, frozen=True, kw_only=True):
 
 
 async def ask_accounts(calls: Calls, version: str, asking: Callable[[], Awaitable[None]]) -> Pass:
-    """Ask every account once; raise FetchError or ValueError if CPA does not list them.
+    """Ask every account that is not paused once; raise FetchError or ValueError if CPA does not list them.
 
     `asking` is awaited before the first request to an account, if there is any.
     """
