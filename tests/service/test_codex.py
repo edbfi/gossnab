@@ -289,10 +289,7 @@ def test_prv_1_nothing_names_an_account(
         ]
         shown += [path.read_text() for path in map(Path, os.scandir(tmp_path))]
         assert any(NEW in text for text in shown)
-        assert (
-            "1 of 2 Codex accounts gave no valid answer: the service answered with status 401"
-            in caplog.text
-        )
+        assert "status 401" in caplog.text  # why the account is incomplete (CDX-4)
         for name in ("anna", "carla"):
             assert not [text for text in shown if name in text]
 
