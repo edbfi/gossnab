@@ -53,10 +53,12 @@ class KeyGuard:
             raise self._stop(Trouble(code="cpa_key_unusable", reason=str(error))) from None
         if self._rejected is not None and key.reveal() == self._rejected.reveal():
             raise self._stop(REJECTED)
-        self._rejected = None
-        if self._waiting is not None and self._now() < self._wait_until:
+        # A longer time than any wait means that the clock has been set back.
+        remaining = self._wait_until - self._now()
+        if self._waiting is not None and timedelta() < remaining <= UNAVAILABLE_WAIT:
             raise self._stop(self._waiting)
-        self.trouble = None
+        # Only now, as a call will be made: until then the rejected key may come back.
+        self._rejected = self._waiting = self.trouble = None
         return key
 
     def check(self, key: Secret, status: int) -> None:
@@ -98,6 +100,9 @@ class KeyGuard:
 
 
 def read_key_file(path: Path) -> Secret:
+    # Opening a pipe or device could block for ever.
+    if path.exists() and not path.is_file():
+        raise ValueError("the key file is not a regular file")
     try:
         return parse_key(path.read_text(encoding="utf-8"))
     except OSError as error:

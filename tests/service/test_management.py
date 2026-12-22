@@ -38,7 +38,13 @@ def test_key_5_groups_take_turns() -> None:
                 for _ in range(2):
                     _ = await send(calls)
 
-        _ = await asyncio.gather(group(), group())
+        cpa.open.clear()
+        both = asyncio.gather(group(), group())
+        await cpa.arrived(1)
+        await asyncio.sleep(0.05)  # the other group's call would arrive by now
+        assert len(cpa.requests) == 1
+        cpa.open.set()
+        _ = await both
         assert cpa.requests == ["GET /prefix/v8/management/credentials"] * 4
         assert cpa.most_at_once == 1
 

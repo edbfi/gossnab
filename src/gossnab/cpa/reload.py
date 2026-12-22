@@ -68,32 +68,40 @@ def judge(answer: Answer, *, client_catalog: bool) -> Reload:
     foreign = [
         name
         for name, catalog in checked.items()
-        if catalog.skipped or sources[name] in OFFICIAL_URLS
+        if catalog.skipped or _without_secrets(catalog.source) in OFFICIAL_URLS
     ]
-    failed = [name for name, catalog in checked.items() if not catalog.refreshed]
+    # First, because this one is worth another try (NTF-4), whatever the other catalog does.
+    if failed := [
+        n for n, catalog in checked.items() if not catalog.refreshed and n not in foreign
+    ]:
+        return Reload(
+            problem="cpa_unreachable",
+            error=f"CPA could not reload: {', '.join(failed)}",
+            sources=sources,
+        )
     if foreign:
         return Reload(
             problem="cpa_not_configured",
             error=f"CPA does not read from Gossnab: {', '.join(foreign)}",
             sources=sources,
         )
-    if failed:
-        return Reload(
-            problem="cpa_unreachable",
-            error=f"CPA could not reload: {', '.join(failed)}",
-            sources=sources,
-        )
     return Reload(sources=sources)
 
 
 def _shown(source: str) -> str:
-    """Return a source without anything that may be a secret (NTF-5)."""
+    """Return where a source is. Even its path may hold a secret (NTF-5)."""
     if source in {"", "embed", "disabled"}:
         return source
+    parts = urlsplit(_without_secrets(source))
+    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else "a file or an invalid URL"
+
+
+def _without_secrets(source: str) -> str:
+    """Return the URL without user info, query and fragment, or nothing if it is no web address."""
     try:
         parts = urlsplit(source)
     except ValueError:
-        return "an invalid URL"
+        return ""
     if parts.scheme not in {"http", "https"}:
-        return "a file"
+        return ""
     return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))

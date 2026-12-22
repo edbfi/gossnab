@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import os
 from datetime import UTC, datetime, timedelta
 lazy from pathlib import Path
 
@@ -72,6 +73,27 @@ def test_key_1_a_rejected_key_is_not_used_again(tmp_path: Path) -> None:
     assert refused(guard) is None
 
 
+def test_key_1_a_rejected_key_stays_rejected_while_calls_wait(tmp_path: Path) -> None:
+    file, time = tmp_path / "key", Time()
+    _ = file.write_text("old")
+    guard = KeyGuard(Cpa(url=URL, key_file=file), lambda: time.now)
+    answered(guard, 401)
+    # A second call was under way, and CPA has blocked the address by then.
+    with pytest.raises(CallsStoppedError):
+        guard.check(Secret("old"), 403)
+    _ = file.write_text("new")
+    assert refused(guard) == "cpa_unreachable"
+    _ = file.write_text("old")
+    time.now += timedelta(minutes=36)
+    assert refused(guard) == "cpa_auth_rejected"
+
+
+def test_key_4_only_a_regular_file_is_opened(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / "key")
+    guard = KeyGuard(Cpa(url=URL, key_file=tmp_path / "key"), lambda: Time().now)
+    assert refused(guard) == "cpa_key_unusable"
+
+
 def test_key_1_a_rejected_key_from_the_environment_stops_calls_for_good() -> None:
     time = Time()
     guard = KeyGuard(Cpa(url=URL, key=Secret("k")), lambda: time.now)
@@ -88,6 +110,9 @@ def test_key_2_and_3_waiting_time(status: int, minutes: int) -> None:
     time.now += timedelta(minutes=minutes, seconds=-1)
     assert refused(guard) == "cpa_unreachable"
     time.now += timedelta(seconds=1)
+    assert refused(guard) is None
+    answered(guard, status)
+    time.now -= timedelta(days=1)  # the clock is corrected
     assert refused(guard) is None
 
 

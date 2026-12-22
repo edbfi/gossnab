@@ -63,7 +63,8 @@ class Notifier:
             self._pending.set()
         _ = await self._pending.wait()
         now = self._clock.now()
-        if now < self._due:
+        # A longer time than any wait means that the clock has been set back.
+        if now < self._due <= now + RETRIES[-1]:
             # A new publication may come during a long wait, so look again within a minute.
             return min(self._due - now, PACE).total_seconds()
         await self._reload(session)
@@ -79,12 +80,14 @@ class Notifier:
                 self.result = await reload(calls, client_catalog=self._client_catalog)
         except CallsStoppedError:
             self._pace()
+            self._failures = 0
             self.result = None
             return
         if self.result.problem == "cpa_unreachable":
             logger.warning("CPA has not reloaded: %s", self.result.error)
-            self._due = self._clock.now() + RETRIES[min(self._failures, len(RETRIES) - 1)]
-            self._failures += 1
+            if not self._news:  # a newer publication has its own times (NTF-4)
+                self._due = self._clock.now() + RETRIES[min(self._failures, len(RETRIES) - 1)]
+                self._failures += 1
             return
         if self.result.problem is None:
             self.last_success = self._clock.now()

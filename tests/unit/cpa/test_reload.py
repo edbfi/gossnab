@@ -46,6 +46,13 @@ def test_ntf_5_cpa_that_reads_elsewhere_is_not_configured(change: dict[str, obje
     assert problem(catalogs(catalog=change)) == "cpa_not_configured"
 
 
+def test_ntf_4_a_catalog_that_failed_counts_before_one_that_is_read_elsewhere() -> None:
+    assert problem(catalogs(catalog=FAILED, codex_catalog=SKIPPED)) == "cpa_unreachable"
+    assert problem(catalogs(catalog=FAILED, codex_catalog={"source": CLIENT.url})) == (
+        "cpa_unreachable"
+    )
+
+
 @pytest.mark.parametrize("answer", [{"error": "hunter2"}, [], {"catalogs": {"catalog": "hunter2"}}])
 def test_ntf_3_an_unexpected_answer_is_a_failure(answer: object) -> None:
     assert problem(answer, status=400) == "cpa_unreachable"
@@ -54,9 +61,9 @@ def test_ntf_3_an_unexpected_answer_is_a_failure(answer: object) -> None:
 @pytest.mark.parametrize(
     ("source", "shown"),
     [
-        ("http://user:hunter2@gossnab:8318/a.json?t=hunter2#hunter2", "http://gossnab:8318/a.json"),
-        ("http://[hunter2", "an invalid URL"),
-        ("/home/hunter2/models.json", "a file"),
+        ("http://user:hunter2@gossnab:8318/hunter2?t=hunter2#hunter2", "http://gossnab:8318"),
+        ("http://[hunter2", "a file or an invalid URL"),
+        ("/home/hunter2/models.json", "a file or an invalid URL"),
     ],
 )
 def test_ntf_5_sources_are_shown_without_secrets(source: str, shown: str) -> None:

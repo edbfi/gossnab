@@ -3,6 +3,7 @@
 
 import asyncio
 import json
+from datetime import timedelta
 from unittest.mock import patch
 lazy from collections.abc import Awaitable, Callable
 lazy from pathlib import Path
@@ -177,6 +178,38 @@ def test_ntf_4_a_publication_during_a_reload_causes_another(
             cpa.open.set()
         assert await world.notify() == 60
         assert await world.notify(1) == 0
+        assert cpa.requests == [RELOAD] * 2
+
+    with_cpa(tmp_path, test)
+
+
+def test_ntf_4_a_publication_does_not_inherit_the_failure_of_an_older_reload(
+    tmp_path: Path,
+) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.answer = {}
+        _ = await world.check()
+        cpa.open.clear()
+        async with asyncio.TaskGroup() as tasks:
+            _ = tasks.create_task(world.notify())
+            await cpa.arrived(1)
+            await change(world, "new", minutes=2)  # a slow reload
+            cpa.open.set()
+        # The least time between two requests has passed, so there is nothing to wait for.
+        assert await world.notify() == 0
+        assert cpa.requests == [RELOAD] * 2
+        assert await world.notify(1) == 0  # the first of the retry times
+        assert cpa.requests == [RELOAD] * 3
+
+    with_cpa(tmp_path, test)
+
+
+def test_ntf_1_a_clock_that_is_set_back_does_not_hold_up_reloads(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        await start(world)
+        world.now -= timedelta(days=1)
+        await change(world, "new", minutes=0)
+        assert await world.notify() == 0
         assert cpa.requests == [RELOAD] * 2
 
     with_cpa(tmp_path, test)
