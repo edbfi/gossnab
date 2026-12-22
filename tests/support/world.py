@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""One service, a fake upstream and a clock that a scenario moves."""
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import cast
+lazy from collections.abc import AsyncGenerator, Awaitable, Callable
+lazy from pathlib import Path
+
+from tests.support.catalogs import client, general, metadata, ultra_page
+from tests.support.upstream import Upstream, upstream
+
+from gossnab.config.load import load_settings
+from gossnab.net.fetch import open_session
+from gossnab.service.clock import Clock
+from gossnab.service.lifecycle import Service
+from gossnab.service.sources import Sources, Table
+from gossnab.sources.table import Source
+
+
+async def _shortened(seconds: float) -> None:
+    """Skip the 2 seconds a build waits for more changes, but no longer waits."""
+    await asyncio.sleep(0 if seconds <= 2 else seconds)
+
+
+class World:
+    """One service whose sources are checked when the test says so."""
+
+    def __init__(self, fake: Upstream, directory: Path) -> None:
+        self.fake: Upstream = fake
+        self.now: datetime = datetime(2026, 12, 1, tzinfo=UTC)
+        self.directory: Path = directory
+        # Text of the configuration file.
+        self.configuration: str = ""
+        self.service: Service = self.restart()
+
+    def restart(self, clock: Clock | None = None) -> Service:
+        file = self.directory.with_name("gossnab.toml")
+        _ = file.write_text(self.configuration)
+        environ = {"GOSSNAB_CONFIG": str(file), "GOSSNAB_DATA_DIR": str(self.directory)}
+        self.service = Service(
+            load_settings(environ),
+            table=self.table,
+            clock=clock or Clock(now=lambda: self.now, sleep=_shortened, random=lambda: 0.5),
+        )
+        return self.service
+
+    @property
+    def table(self) -> Table:
+        return Table(
+            general=self._source("general"),
+            client=self._source("client"),
+            metadata=self._source("metadata", mirror=False),
+            ultra=self._source("ultra", mirror=False),
+        )
+
+    @property
+    def sources(self) -> Sources:
+        return self.service.sources
+
+    def _source(self, name: str, *, mirror: bool = True) -> Source:
+        return Source(
+            name=name,
+            url=f"{self.fake.url}/primary/{name}",
+            mirror=f"{self.fake.url}/mirror/{name}" if mirror else None,
+            interval=300,
+            deadline=5,
+            max_bytes=1 << 20,
+        )
+
+    async def check(self, minutes: int = 5) -> float:
+        """Check every source once after these minutes; return the general catalog's next wait."""
+        self.now += timedelta(minutes=minutes)
+        async with open_session() as session:
+            wait = await self.sources.general.check(session)
+            _ = await self.sources.client.check(session)
+            _ = await self.sources.metadata.check(session)
+            _ = await self.sources.check_ultra(session)
+        self.service.builder.build()
+        return wait
+
+    def served(self, section: str) -> list[str]:
+        document = self.service.builder.publication.general
+        assert document is not None
+        sections = cast("dict[str, list[dict[str, str]]]", json.loads(document.body))
+        return [entry["id"] for entry in sections[section]]
+
+
+def scenario(test: Callable[[World], Awaitable[None]], directory: Path) -> None:
+    @asynccontextmanager
+    async def world() -> AsyncGenerator[World]:
+        async with upstream() as fake:
+            fake.documents = {
+                "/primary/general": general(),
+                "/primary/client": client(),
+                "/primary/metadata": metadata(),
+                "/primary/ultra": ultra_page(),
+            }
+            yield World(fake, directory)
+
+    async def run() -> None:
+        async with world() as here:
+            await test(here)
+
+    asyncio.run(run())

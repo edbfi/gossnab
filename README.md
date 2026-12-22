@@ -18,7 +18,7 @@
 
 Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves those catalogs plus entries for models that are released but not listed yet. Once the official entry arrives, Gossnab's own disappears.
 
-**Under development:** it serves the official catalogs unchanged. New models come next; see the [specification](docs/specification.md).
+**Under development:** it adds new Claude, Gemini, AI Studio, Vertex, Google AI Ultra and Copilot models. Codex models and immediate reloads come next; see the [specification](docs/specification.md).
 
 ## Quick start
 
@@ -38,7 +38,11 @@ models:
   codex-catalog: http://127.0.0.1:8318/codex_client_models.json
 ```
 
-<http://127.0.0.1:8318/status> shows what Gossnab is doing. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why, and `uv run gossnab check` prints the same without starting the service. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+
+## Credits
+
+Model metadata comes from [models.dev](https://models.dev) (MIT).
 
 ## License
 

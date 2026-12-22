@@ -32,3 +32,17 @@ def _official(name: str, file: str) -> Source:
 
 GENERAL = _official("official-general", "models.json")
 CLIENT = _official("official-client", "codex_client_models.json")
+METADATA = Source(
+    name="models-dev",
+    url="https://models.dev/api.json",
+    interval=300,
+    deadline=45,
+    max_bytes=32 * MIB,
+)
+ULTRA_PAGE = Source(
+    name="ultra-page",
+    url="https://aistudio.google.com/docs/google-ai-plan-in-other-apps.md",
+    interval=3600,
+    deadline=25,
+    max_bytes=MIB,
+)

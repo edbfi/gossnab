@@ -28,7 +28,7 @@ Official coverage is uneven. On 2026-12-22, using the rules in section 7 **[V]**
 |---|---|
 | `gemini` | `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-helium` |
 | `aistudio` | `gemini-4-neon`, `gemini-helium` |
-| `copilot` | `kimi-k3.1-pro`, `gpt-6.3-astra`, `gemini-helium` |
+| `copilot` | `kimi-k3.1-pro`, `gpt-6.3-astra` |
 | `google-ultra` | `gemini-helium` |
 | `claude`, `vertex` | none |
 
@@ -257,8 +257,8 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
 ### 6.4 Accepting models.dev
 
 - **MET-1** Providers used: `anthropic`, `google`, `google-vertex` and `github-copilot`. Others are ignored without being fully parsed.
-- **MET-2** A provider that is missing, malformed or empty is held at its previous copy until it recovers, and `OFF-6` applies. If there is no previous copy, its sections have no automatic additions. Other providers still update.
-- **MET-3** Each model is validated separately. An invalid record is skipped and reported; it MUST NOT block its neighbours.
+- **MET-2** A provider that is missing, malformed, empty or without any valid model is held at its previous copy until it recovers, and `OFF-6` applies. If there is no previous copy, its sections have no automatic additions. Other providers still update. If no provider is usable, the fetch is rejected.
+- **MET-3** Each model is validated separately, including that its output limit does not exceed its context. An invalid record is skipped and reported; it MUST NOT block its neighbours.
 - **MET-4** Record keys MUST equal the record's `id`.
 - **MET-5** The fields used are:
 
@@ -270,9 +270,9 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
   | `modalities.input`, `modalities.output` | list of strings | yes |
   | `status` | string | no |
   | `reasoning` | boolean | no |
-  | `reasoning_options` | list of objects with `type`: `effort` (with `values`, a list of strings), `toggle`, or `budget_tokens` (with `min` and `max`) | no |
+  | `reasoning_options` | list of objects with `type`: `effort` (with `values`, a list of strings), `toggle`, or `budget_tokens` (with `min` and `max`; ignored unless 0 ≤ `min` ≤ `max`) | no |
 
-  Unknown fields and unknown option types are ignored.
+  Unknown fields and unknown option types are ignored, and `null` in an optional field means absent. Strings are limited to 200 characters, or 50 inside lists, lists to 20 items, and a provider to 500 valid models.
 - **MET-6** The snapshot stores only the needed providers and an extraction version. If the extraction version changes, the stored ETag is ignored.
 
 models.dev is community-maintained (MIT-licensed). It is good evidence that a model exists, but not proof, so section 7 is strict.
@@ -281,8 +281,8 @@ models.dev is community-maintained (MIT-licensed). It is good evidence that a mo
 
 Google AI Ultra in third-party apps offers a short, fixed list of models, which Google publishes on one documentation page. CPA cannot ask Google for this list. The page is therefore used as **confirmation**: it can allow a candidate, but never supplies metadata.
 
-- **ULT-1** The confirmed IDs are all inline code spans in the Markdown that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
-- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`. Otherwise it has probably moved or changed format. The previous list then stays in use and `ultra_page_stale` is reported.
+- **ULT-1** The confirmed IDs are all inline code spans in the Markdown, outside fenced blocks and other code spans, that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
+- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`, or any ID while that section is empty. Otherwise it has probably moved or changed format. The previous list then stays in use, and after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
 - **ULT-3** The list stops confirming anything 7 days after its last successful check. After a restart, the 7 days start again. This is a build deadline (`ARC-2`).
 - **ULT-4** Without a usable list, the section has no automatic additions. Official entries are not affected.
 
@@ -317,8 +317,8 @@ For automatic sections, rules are applied in this order. The first failure decid
 |---|---|---|
 | **ADM-1** | The record has a valid ID, name, positive integer context and output limits with output ≤ context, and modality lists | `invalid_record` |
 | **ADM-2** | The ID is not already an official ID in that section | `official` |
-| **ADM-3** | The ID is not excluded by configuration | `excluded` |
-| **ADM-4** | It is not an alias of an official ID or the reverse: equal after removing a trailing `-YYYYMMDD` or `-latest`. If two candidates are aliases of each other, only the undated one continues | `alias` |
+| **ADM-3** | The ID is not excluded by configuration. Excluding a plain name also excludes the same name with a date or `-latest` | `excluded` |
+| **ADM-4** | It is not an alias of an official ID or the reverse: equal after removing a trailing `-YYYYMMDD` or `-latest`. If candidates are aliases of each other, only one continues: the plain name, else the newest date, else `-latest`. This looks at candidates that pass `ADM-1` to `ADM-3`, and later rules do not bring an alias back | `alias` |
 | **ADM-5** | `status` is absent or `beta` | `status` |
 | **ADM-6** | `release_date` is a full date, on or after the section's `released_after`, and at most one day in the future | `release_date` |
 | **ADM-7** | Input includes `text`, and output is exactly `text` | `modality` |
@@ -364,7 +364,8 @@ entry = { display_name = "Gemini Example 5", context_length = 1048576, max_compl
 - **MAN-2** `from` names one of the providers in `MET-1`. The record must pass `ADM-1`; the other rules do not apply. The entry is built as in 7.4, for the target section.
 - **MAN-3** `entry` accepts the fields in the 3.2 table except `id`. `context_length` and `max_completion_tokens` are required. `display_name` defaults to the ID, modalities to `["text"]`, and the remaining fields as in 7.4. Unknown fields and wrong types are startup errors.
 - **MAN-4** A manual model replaces an automatic addition with the same ID. An official entry replaces both; the manual one is then reported as `official`, so stale configuration is visible.
-- **MAN-5** If a `from` record is missing or invalid at run time, that model is skipped and reported. It MUST NOT affect other models or official data.
+- **MAN-5** If a `from` record is missing or invalid at run time, that model is skipped and reported as `not_found` or `invalid_record`. It MUST NOT affect other models or official data.
+- **MAN-9** `enabled = false` for a section stops its automatic additions only. Its manual models stay.
 - **MAN-6** Items are allowed for every automatic section and for `codex-*`, which accept `entry` only. Items for any other section are rejected at startup with an explanation.
 - **MAN-8** Manual models for `google-ultra` are skipped and reported as `official_empty` while the official section is empty (`ADM-9`). They need no confirmation.
 - **MAN-7** `exclude` does not apply to manual models. Listing the same ID in both is a startup error.
@@ -387,7 +388,7 @@ Donors matter because sources disagree. models.dev lists 32,768 output tokens fo
 | `display_name` | Donor, else record |
 | `description` | Same as `display_name`. Copying upstream prose would cause a reload whenever someone rewords it |
 | `name` | `gemini`, `aistudio`, `google-ultra`: `models/<id>`. `vertex`: `<id>`. Otherwise omitted |
-| `context_length`, `max_completion_tokens` | Donor, else record limits |
+| `context_length`, `max_completion_tokens` | Donor, else record limits. The output is never more than the context |
 | `thinking` | See 7.5 |
 | `supportedInputModalities` | Donor, else record. Limited to `text`, `image` for `claude` and `copilot`, or `text`, `image`, `audio`, `video` for Google, and emitted in that order |
 | `supportedOutputModalities` | `["text"]` |
@@ -414,7 +415,7 @@ Known limit: `claude-sonnet-5-5` officially has `zero_allowed: true` with a spec
 - **MRG-1** Each section is the official list, unchanged and in order, followed by additions sorted by release date ascending, then ID ascending. Entries without a date come last, by ID.
 - **MRG-2** The same inputs MUST produce identical bytes.
 - **MRG-3** Before publication, the complete document MUST pass the same validation used for official input, and fit within 8 MiB.
-- **MRG-4** Every addition is validated on its own before merging, and a faulty one is skipped and reported. If the merged document still fails, Gossnab MUST build again without additions, publish that, and report a build error. If even that fails, the current publication stays.
+- **MRG-4** Every addition is validated on its own before merging, and a faulty one is skipped and reported. If the merged document still fails, or making the additions fails in any other way, Gossnab MUST build again without additions, publish that, and report a build error. If even that fails, the current publication stays.
 
 ---
 
@@ -570,7 +571,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 { "status": "ok", "general": true, "client": true, "problems": [] }
 ```
 
-`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. A source is stale after 6 hours without a successful check.
+`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. A source is stale after 6 hours without a successful check, and models.dev also when one provider has been held that long.
 
 ### 10.2 `/status`
 
@@ -578,10 +579,10 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 
 - version, revision ETags, and time of the last change;
 - per source: last check, last success, next check, state and a short error;
-- held sections or providers, with reason and time;
+- held sections and providers, with reason and time;
 - withheld Codex models, with reason (no slug for `identifier_found`);
 - additions: section, ID, origin (`metadata`, `manual`, `codex`), donor section, release date and notes such as `thinking_unknown`;
-- rejected candidates **released on or after `released_after`**, with reason code;
+- rejected candidates **released on or after `released_after`**, or without a readable date, with reason code;
 - manual models that are superseded or failing;
 - management and Codex state.
 
@@ -779,6 +780,7 @@ gossnab/
       table.py          the source table (6.1)
       official.py  models_dev.py  ultra_page.py  codex_version.py
     additions/        which models are added, and their entries
+      selection.py      the additions of all sections (7.6)
       admission.py      admission rules (7.2)
       manual.py         manual models (7.3)
       entries.py        donors and field mapping (7.4)
@@ -808,6 +810,7 @@ gossnab/
       lifecycle.py      startup and shutdown (5.2)
       clock.py          time and randomness, replaceable in tests
       supervisor.py     keeping a task running (ARC-4)
+      sources.py        the pollers of all sources, and the input of a build
       polling.py        source polling
       builder.py        when to build
       notifier.py       when to reload

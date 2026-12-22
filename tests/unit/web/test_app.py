@@ -9,8 +9,10 @@ import pytest
 from litestar.testing import TestClient
 lazy from litestar import Litestar
 
+from gossnab.config.load import load_settings
 from gossnab.service.lifecycle import Service
 from gossnab.service.publication import Publication, renew
+from gossnab.service.sources import Table
 from gossnab.sources.table import Source
 from gossnab.web.app import create_app
 
@@ -22,7 +24,8 @@ CATALOG = b'{ "claude": [] }'
 def service(tmp_path: Path) -> Service:
     # Nothing listens there, so the service keeps what a test publishes.
     nowhere = Source(name="x", url="http://127.0.0.1:9", interval=300, deadline=5, max_bytes=1)
-    return Service(tmp_path / "data", general=nowhere, client=nowhere)
+    table = Table(general=nowhere, client=nowhere, metadata=nowhere, ultra=nowhere)
+    return Service(load_settings({"GOSSNAB_DATA_DIR": str(tmp_path / "data")}), table=table)
 
 
 @pytest.fixture
@@ -91,6 +94,6 @@ def test_10_1_health_follows_the_general_catalog(
     publish(service)
     ready = b'{"status":"ok","general":true,"client":true,"problems":[]}'
     assert http.get("/health").content == ready
-    service.general.storage_failed = True
+    service.sources.general.storage_failed = True
     degraded = http.get("/health")
     assert (degraded.status_code, degraded.json()["status"]) == (200, "degraded")

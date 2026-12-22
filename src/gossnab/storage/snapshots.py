@@ -12,11 +12,16 @@ from msgspec import Raw, Struct
 from gossnab.catalog.client import ClientSnapshot, check_client_catalog
 from gossnab.catalog.general import assemble, check_sections, split
 from gossnab.net.fetch import ETAG
+from gossnab.sources.models_dev import check_metadata
 from gossnab.storage.atomic import replace_file
 lazy from gossnab.catalog.holds import GeneralSnapshot
+lazy from gossnab.sources.models_dev import MetadataSnapshot
+lazy from gossnab.sources.ultra_page import UltraSnapshot
 
 GENERAL = "official-general.json"
 CLIENT = "official-client.json"
+METADATA = "metadata.json"
+ULTRA = "ultra.json"
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +36,16 @@ class ClientFile(Struct, frozen=True, kw_only=True):
     # A string, because embedded JSON would lose the whitespace around the document.
     document: str
     etag: str | None
+
+
+class MetadataFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    snapshot: MetadataSnapshot
+
+
+class UltraFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    snapshot: UltraSnapshot
 
 
 def load_general(directory: Path) -> GeneralSnapshot | None:
@@ -58,6 +73,29 @@ def save_client(directory: Path, snapshot: ClientSnapshot) -> None:
     replace_file(directory / CLIENT, msgspec.json.encode(file))
 
 
+def load_metadata(directory: Path) -> MetadataSnapshot | None:
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(directory / METADATA, MetadataFile, _check_metadata)
+    return file and file.snapshot
+
+
+def save_metadata(directory: Path, snapshot: MetadataSnapshot) -> None:
+    """Store the snapshot, or raise OSError."""
+    file = MetadataFile(format=1, snapshot=snapshot)
+    replace_file(directory / METADATA, msgspec.json.encode(file))
+
+
+def load_ultra(directory: Path) -> UltraSnapshot | None:
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(directory / ULTRA, UltraFile, lambda _: None)
+    return file and file.snapshot
+
+
+def save_ultra(directory: Path, snapshot: UltraSnapshot) -> None:
+    """Store the snapshot, or raise OSError."""
+    replace_file(directory / ULTRA, msgspec.json.encode(UltraFile(format=1, snapshot=snapshot)))
+
+
 def _check_general(file: GeneralFile) -> None:
     # Reading the document again also finds what only shows in the whole, such as its size.
     check_sections(split(assemble(file.snapshot.sections)))
@@ -67,6 +105,11 @@ def _check_general(file: GeneralFile) -> None:
 def _check_client(file: ClientFile) -> None:
     check_client_catalog(file.document.encode())
     _check_etag(file.etag)
+
+
+def _check_metadata(file: MetadataFile) -> None:
+    check_metadata(file.snapshot)
+    _check_etag(file.snapshot.etag)
 
 
 def _check_etag(etag: str | None) -> None:

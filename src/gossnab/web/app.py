@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 def create_app(service: Service | None = None) -> Litestar:
     """Build the application in the worker process, which loads the settings itself (ARC-7)."""
     settings = load_settings(os.environ)
-    service = service or Service(settings.storage.directory)
+    service = service or Service(settings)
     link = f'<{settings.server.source_url}>; rel="source"'
 
     async def complete_headers(message: Message, _: Scope) -> None:

@@ -10,13 +10,28 @@ STALE_AFTER = timedelta(hours=6)
 
 def current_problems(service: Service) -> list[str]:
     now = service.clock.now()
-    official = (service.general, service.client)
-    found = {
-        "official_stale": any(
-            now - (poller.last_success or service.started_at) > STALE_AFTER for poller in official
-        ),
-        "section_held": bool(service.general.snapshot and service.general.snapshot.holds),
-        "storage_failed": any(poller.storage_failed for poller in official),
+    sources = service.sources
+    pollers = {
+        "official_stale": (sources.general, sources.client),
+        "metadata_stale": (sources.metadata,),
+        "ultra_page_stale": (sources.ultra,),
+    }
+    problems = [
+        code
+        for code, group in pollers.items()
+        if any(now - (p.last_success or service.started_at) > STALE_AFTER for p in group)
+    ]
+    metadata = sources.metadata.snapshot
+    if metadata is not None and "metadata_stale" not in problems:
+        # One provider can stay broken while the others arrive.
+        held = metadata.holds.values()
+        problems += ["metadata_stale"] * any(now - hold.since > STALE_AFTER for hold in held)
+    snapshot = sources.general.snapshot
+    everything = [poller for group in pollers.values() for poller in group]
+    others = {
+        "section_held": snapshot is not None and bool(snapshot.holds),
+        "storage_failed": any(poller.storage_failed for poller in everything),
+        "build_failed": service.builder.failed,
         "task_failing": any(task.failing for task in service.tasks),
     }
-    return [code for code, applies in found.items() if applies]
+    return problems + [code for code, applies in others.items() if applies]
