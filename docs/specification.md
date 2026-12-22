@@ -941,10 +941,12 @@ Idle memory under 130 MB and peak under 180 MB on arm64; start to first served c
 | | Target | Measured |
 |---|---|---|
 | Restart to first served catalog, with snapshots | 3 s | 2.0 s, of which 1.8 s in the container |
-| Idle memory | 130 MB | 85 MiB |
-| Peak memory | 180 MB | 86 MiB |
+| Idle memory | 130 MB | 89 MB |
+| Peak memory | 180 MB | 90 MB |
 
-The image MUST contain bytecode for Python's standard library, not only for the packages: without it, the same restart took 4.0 s.
+Without bytecode for the standard library (`IMG-7`), the same restart took 4.0 s.
+
+With the Codex module and one account, only x86-64 has been measured: 94 MB idle and 101 MB at most **[V]**. The module does not delay the first catalog, because accounts are asked after the stored one is served.
 
 ### 15.6 Continuous integration
 
@@ -984,7 +986,7 @@ Gossnab follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci), the owner's sha
 4. `gh release create X.Y.Z --title vX.Y.Z --target <merge commit> --generate-notes`. The release notes are the changelog; there is no `CHANGELOG.md`.
 
 - **REL-1** The tag is a plain `X.Y.Z` without `v`, equal to the version in `pyproject.toml`. The Docker repository ignores any other form **[V]**.
-- **REL-2** This repository has no release workflow. `gossnab-docker` finds the new release and builds it (15.8). GitHub often starts its hourly check hours late, so run `call-update` by hand to publish at once. Publishing a release is therefore what ships it. A published tag is never moved; a mistake is fixed with a new version.
+- **REL-2** This repository has no release workflow. `gossnab-docker` finds the new release and builds it (15.8). GitHub skips many of its hourly checks, so run `call-update` by hand to publish at once. Publishing a release is therefore what ships it. A published tag is never moved; a mistake is fixed with a new version.
 
 ### 15.7 GitHub setup
 
@@ -1063,6 +1065,7 @@ gossnab-docker/
 - **IMG-4** The smoke test requests `/status`, which always answers 200. `/health` answers 503 until the first catalog has arrived, so an outage at GitHub would block a build.
 - **IMG-5** The Compose example in the README checks `/health` with `curl`, publishes the port on loopback only, and sets `stop_grace_period: 20s`. On a shared Docker network CPA uses `http://gossnab:8318`.
 - **IMG-6** All dependencies have Python 3.15 wheels for Alpine on both architectures **[V]**. The build stage has no compiler, so a missing wheel fails the build.
+- **IMG-7** The image MUST contain bytecode for Python's standard library, not only for the packages. The app may not write it, so Python would compile those modules again at every start (15.5).
 
 Compared with an image built here, the Hotio structure means that the container starts as root and then switches to `PUID`, uses a writable root file system, and has no provenance attestation. The owner accepts this for consistency with the other images.
 
