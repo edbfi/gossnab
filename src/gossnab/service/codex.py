@@ -9,7 +9,9 @@ lazy from collections.abc import Callable
 lazy from datetime import datetime
 lazy from pathlib import Path
 
-from gossnab.codex.evidence import update_evidence, without_future
+from msgspec import structs
+
+from gossnab.codex.evidence import NOTHING, update_evidence, without_future
 from gossnab.codex.version import choose_version
 from gossnab.cpa.accounts import ask_accounts
 from gossnab.cpa.key import CallsStoppedError
@@ -24,7 +26,8 @@ lazy from gossnab.net.fetch import Session
 lazy from gossnab.service.clock import Clock
 lazy from gossnab.service.sources import Sources
 
-INTERVAL = 3600.0
+# As often as CPA asks accounts for their models itself.
+INTERVAL = 3 * 3600.0
 WAIT_FOR_SOURCES = 2.0
 WAIT_WHILE_STOPPED = 60.0
 
@@ -60,6 +63,8 @@ class CodexModule:
         self._changed: Callable[[], None] = changed
         self._clock: Clock = clock
         self._failures: int = 0
+        # A restart is no reason to ask again before this time.
+        self._not_before: datetime | None = None
 
     @property
     def asks_npm(self) -> bool:
@@ -71,6 +76,8 @@ class CodexModule:
         stored = load_codex(self._directory)
         self.saver.loaded(stored)
         self.evidence = stored and without_future(stored, self._clock.now())
+        if self.evidence is not None and self.evidence.asked is not None:
+            self._not_before = self.evidence.asked + timedelta(seconds=INTERVAL)
 
     async def step(self, session: Session) -> float:
         """Make one pass if it is possible; return the seconds until the next try."""
@@ -86,6 +93,12 @@ class CodexModule:
         if self.version is None:
             self.error = "no client version is known"
             return self._schedule(WAIT_WHILE_STOPPED)
+        if self._not_before is not None:
+            remaining = (self._not_before - self._clock.now()).total_seconds()
+            self._not_before = None
+            if remaining > 0:
+                # Not longer, even if the clock has been set back in the meantime.
+                return self._schedule(min(remaining, INTERVAL))
         stopped = False
         try:
             await self._pass(session, client, self.version)
@@ -107,7 +120,7 @@ class CodexModule:
 
     async def _pass(self, session: Session, client: ClientSnapshot, version: str) -> None:
         async with self._management.group(session) as calls:
-            result = await ask_accounts(calls, version)
+            result = await ask_accounts(calls, version, self._remember_asking)
         now = self._clock.now()
         evidence = await asyncio.to_thread(
             update_evidence,
@@ -121,7 +134,7 @@ class CodexModule:
         self.incomplete = bool(result.failures)
         if result.failures:
             logger.warning(
-                "%d of %d Codex accounts gave no valid answer: %s",
+                "%d of %d Codex accounts are incomplete: %s",
                 len(result.failures),
                 len(result.outcomes),
                 "; ".join(sorted(set(result.failures))),
@@ -130,6 +143,11 @@ class CodexModule:
         if evidence != self.evidence:
             self.evidence = evidence
             self._changed()
+
+    async def _remember_asking(self) -> None:
+        """Save the time first, so that not even an interrupted pass is repeated at once."""
+        self.evidence = structs.replace(self.evidence or NOTHING, asked=self._clock.now())
+        await self.saver.store(self.evidence)
 
     def _schedule(self, wait: float) -> float:
         self.next_pass = self._clock.now() + timedelta(seconds=wait)

@@ -106,11 +106,11 @@ class World:
         async with asyncio.timeout(5), open_session() as session:
             return await self.service.notifier.step(session)
 
-    async def ask(self, minutes: float = 0) -> float:
+    async def ask(self, minutes: float = 0, *, limit: float = 5) -> float:
         """Let the Codex module make one pass after these minutes, and build; return its wait."""
         self.now += timedelta(minutes=minutes)
         assert self.service.codex is not None
-        async with asyncio.timeout(5), open_session() as session:
+        async with asyncio.timeout(limit), open_session() as session:
             wait = await self.service.codex.step(session)
         self.service.builder.build()
         return wait

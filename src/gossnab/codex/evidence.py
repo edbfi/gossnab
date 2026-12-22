@@ -36,6 +36,8 @@ class Outcome(Struct, frozen=True, kw_only=True):
     plan: str
     # By slug. None if the account is incomplete.
     answer: Mapping[str, tuple[Template, ...]] | None
+    # Whether it was not even asked, because CPA does not use the account for now.
+    paused: bool = False
 
     @override
     def __repr__(self) -> str:
@@ -46,7 +48,7 @@ class Outcome(Struct, frozen=True, kw_only=True):
 class Tier(Struct, frozen=True, kw_only=True):
     # The slugs that every complete account confirmed, sorted.
     models: tuple[str, ...]
-    # When all accounts were last complete in one pass.
+    # When all accounts, except those that CPA had paused, were last complete in one pass.
     completed: Annotated[datetime, Meta(tz=True)]
 
     @property
@@ -73,6 +75,11 @@ class Evidence(Struct, frozen=True, kw_only=True):
     disagreed: Mapping[str, Annotated[datetime, Meta(tz=True)]]
     # Whether a pass since the last complete one withheld a model that contained an identifier.
     identifier_found: bool
+    # When accounts were last asked, whatever came of it. Set before the first request.
+    asked: Annotated[datetime, Meta(tz=True)] | None = None
+
+
+NOTHING = Evidence(tiers={}, models={}, disagreed={}, identifier_found=False)
 
 
 class _Relayed(Struct, frozen=True, kw_only=True):
@@ -130,8 +137,13 @@ def update_evidence(
             tiers[section] = Tier(models=tuple(sorted(by_all)), completed=now)
         elif members and (old := old_tiers.get(section)):
             kept = tuple(slug for slug in old.models if all(slug in c for c in confirmed))
+            # Accounts that CPA does not use must not end what the others still confirm.
+            others_agree = bool(confirmed) and all(
+                outcome.paused for outcome in members if outcome.answer is None
+            )
             # Never later than now, or a clock that ran ahead would lengthen the 24 hours.
-            tiers[section] = Tier(models=kept, completed=min(old.completed, now))
+            completed = now if others_agree else min(old.completed, now)
+            tiers[section] = Tier(models=kept, completed=completed)
 
     everyone = all(outcome.answer is not None for outcome in outcomes)
     silent = {section_for(outcome.plan) for outcome in outcomes if outcome.answer is None}
@@ -154,7 +166,7 @@ def update_evidence(
             _ = disagreed.pop(slug, None)
         if slug in disagreed:
             model = Model(template=None, max_output_tokens=None)
-        elif old is not None and old.template is not None and (not given or silent & having):
+        elif old is not None and (not given or silent & having):
             # Whoever did not answer may disagree, so what all had agreed on stays.
             model = old
         elif given:
@@ -182,6 +194,7 @@ def update_evidence(
         # The model has left its tier, so an incomplete pass may not find the identifier again.
         identifier_found=bool(revealing)
         or (previous is not None and previous.identifier_found and not everyone),
+        asked=previous and previous.asked,
     )
 
 
@@ -224,6 +237,7 @@ def without_future(evidence: Evidence, now: datetime) -> Evidence:
             for section, tier in evidence.tiers.items()
         },
         disagreed=_recent(evidence.disagreed, now),
+        asked=evidence.asked if evidence.asked is not None and evidence.asked <= now else None,
     )
 
 

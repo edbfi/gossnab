@@ -20,6 +20,8 @@ class Account(Struct, frozen=True, kw_only=True):
     auth_index: Secret
     account_id: Secret
     plan: str
+    # CPA says that it cannot be used for now, for example because of a rate limit.
+    paused: bool
 
 
 class Listing(Struct, frozen=True, kw_only=True):
@@ -65,7 +67,13 @@ def read_listing(data: bytes) -> Listing:
             plan_unknown += 1
         elif index and account:
             accounts.append(
-                Account(auth_index=Secret(index), account_id=Secret(account), plan=plan)
+                Account(
+                    auth_index=Secret(index),
+                    account_id=Secret(account),
+                    plan=plan,
+                    # Not `quota_blocked`, which CPA always sets if one of several models is limited.
+                    paused=bool(file.get("unavailable")),
+                )
             )
     return Listing(
         accounts=tuple(accounts), plan_unknown=plan_unknown, identifiers=Identifiers(identifiers)
