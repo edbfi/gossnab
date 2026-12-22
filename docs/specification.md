@@ -535,7 +535,7 @@ Without management access, CPA picks up changes within 3 hours. With it, changes
 - **NTF-2** It also sends one refresh after every Gossnab start (5.2). CPA may have started first and fallen back to its embedded catalog. An unchanged catalog causes no re-registration in CPA **[V]**, so this is cheap.
 - **NTF-3** Success is judged from `catalogs.catalog.refreshed`, and from `catalogs["codex-catalog"].refreshed` as well when the Codex module is active. The HTTP status is not used, because CPA returns 502 if any catalog fails, including ones Gossnab does not serve.
 - **NTF-4** Failures are retried after 1, 2, 5 and then every 15 minutes. Only the newest publication matters; older pending ones are dropped. A new publication does not wait for the next retry, only for the minute of `NTF-1`, and starts these times again. One that arrives during a reload causes another.
-- **NTF-5** The response names each catalog's source. If a catalog checked by `NTF-3` is `skipped`, or its source is an official URL, CPA is not reading from Gossnab. This is reported as `cpa_not_configured` and not retried until the next publication or restart, unless CPA failed to read the other catalog from Gossnab, which is retried as in `NTF-4`. Only the scheme, host and port of a URL are logged or shown, because even a path may hold a secret, and a file path is not shown at all, and CPA's own error texts are never shown, because they can quote a URL.
+- **NTF-5** The response names each catalog's source. If a catalog checked by `NTF-3` is `skipped`, or its source is an official URL, CPA is not reading from Gossnab. This is reported as `cpa_not_configured` and not retried until the next publication or restart, unless CPA failed to read the other catalog from Gossnab, which is retried as in `NTF-4`. Only the scheme, host and port of a URL are logged or shown, because even a path may hold a secret. File paths are not shown. CPA's own error texts are not shown either, because they can quote a URL.
 
 ### 9.1 Protecting the management key
 
@@ -796,7 +796,7 @@ gossnab/
       merge.py          order and merging (7.6)
       report.py         the report behind /status
     net/              outgoing HTTP
-      fetch.py          bounded, conditional requests
+      fetch.py          bounded requests: conditional downloads and calls to CPA
       retry.py          backoff, Retry-After, jitter
     cpa/              CPA's management API
       client.py         groups of calls, one at a time (KEY-5, Appendix A)

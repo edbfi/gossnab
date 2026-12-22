@@ -110,8 +110,12 @@ class Service:
     def _first_polls_published(self) -> bool:
         """Tell whether every source has been polled and the results are published (5.2)."""
         sources = self.sources
-        pollers = (sources.general, sources.client, sources.metadata, sources.ultra)
         # A poll that ended in an unexpected error has failed too.
         broken = {task.name for task in self.tasks if task.failing}
-        polled = all(p.next_check is not None or p.source.name in broken for p in pollers)
+        polled = all(
+            poller.next_check is not None or poller.source.name in broken
+            for poller in (sources.general, sources.client, sources.metadata, sources.ultra)
+            # The Ultra page is not polled before there is an official catalog.
+            if poller is not sources.ultra or sources.general.snapshot is not None
+        )
         return polled and not self.builder.pending

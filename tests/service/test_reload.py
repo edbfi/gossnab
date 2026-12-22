@@ -315,6 +315,19 @@ def test_5_2_a_poll_that_breaks_counts_as_failed(tmp_path: Path) -> None:
     with_cpa(tmp_path, test)
 
 
+def test_5_2_an_unreachable_general_catalog_does_not_hold_up_the_client_catalog(
+    tmp_path: Path,
+) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        del world.fake.documents["/primary/general"]
+        _ = await world.check()
+        assert world.service.builder.publication.client is not None
+        assert await world.notify() == 0
+        assert cpa.requests == [RELOAD]
+
+    with_cpa(tmp_path, test)
+
+
 def test_5_2_the_startup_reload_waits_for_the_build_with_the_results(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         service = world.service

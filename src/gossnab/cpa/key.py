@@ -74,8 +74,10 @@ class KeyGuard:
                     UNAVAILABLE_WAIT, "CPA's management API is not available at this URL"
                 )
             case _:
-                # CPA has accepted another key. Until then the rejected one may come back.
-                self._rejected = None
+                # Only when CPA has accepted another key: a slower call may still succeed with the
+                # rejected one, and until then that one may come back.
+                if self._rejected is not None and key.reveal() != self._rejected.reveal():
+                    self._rejected = None
                 return
         raise self._stop(trouble)
 
@@ -101,10 +103,15 @@ class KeyGuard:
 def read_key_file(path: Path) -> Secret:
     try:
         # Opening a pipe would otherwise wait for someone to write to it.
-        with open(os.open(path, os.O_RDONLY | os.O_NONBLOCK), encoding="utf-8") as file:
-            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            # Checked first, because open() refuses a directory and leaves the descriptor open.
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
                 raise ValueError("is not a regular file")
-            return parse_key(file.read())
+            with open(descriptor, encoding="utf-8", closefd=False) as file:
+                return parse_key(file.read())
+        finally:
+            os.close(descriptor)
     except OSError as error:
         raise ValueError(f"the key file cannot be read: {error.strerror}") from None
     except UnicodeDecodeError:

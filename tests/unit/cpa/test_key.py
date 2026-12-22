@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import os
+lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
@@ -91,10 +92,21 @@ def test_key_1_a_rejected_key_stays_rejected_while_calls_wait(tmp_path: Path) ->
     assert refused(guard) == "cpa_auth_rejected"
 
 
-def test_key_4_only_a_regular_file_is_opened(tmp_path: Path) -> None:
-    os.mkfifo(tmp_path / "key")
+@pytest.mark.parametrize("create", [os.mkfifo, os.mkdir])
+def test_key_4_only_a_regular_file_is_read(tmp_path: Path, create: Callable[[Path], None]) -> None:
+    create(tmp_path / "key")
     guard = KeyGuard(Cpa(url=URL, key_file=tmp_path / "key"), lambda: Time().now)
-    assert refused(guard) == "cpa_key_unusable"
+    before = len(os.listdir("/dev/fd"))
+    for _ in range(3):
+        assert refused(guard) == "cpa_key_unusable"
+    assert len(os.listdir("/dev/fd")) == before
+
+
+def test_key_1_a_slower_success_does_not_bring_a_rejected_key_back() -> None:
+    guard = KeyGuard(Cpa(url=URL, key=Secret("k")), lambda: Time().now)
+    answered(guard, 401)
+    guard.check(Secret("k"), 200)
+    assert refused(guard) == "cpa_auth_rejected"
 
 
 def test_key_1_a_rejected_key_from_the_environment_stops_calls_for_good() -> None:
