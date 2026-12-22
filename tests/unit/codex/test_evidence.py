@@ -185,6 +185,25 @@ def test_cdx_12_a_difference_is_remembered_whatever_else_holds_the_model(
     assert after.models["gpt-example"].template is None
 
 
+def test_cdx_12_a_difference_is_not_settled_by_an_answer_without_the_model() -> None:
+    differing = answered("plus", template(description="A")), answered("pro", template())
+    first = collect(*differing)
+    second = collect(answered("plus"), answered("pro"), previous=first, now=NOW + HOUR)
+    third = collect(
+        failed("plus"), answered("pro", template()), previous=second, now=NOW + 2 * HOUR
+    )
+    assert third.disagreed == {"gpt-example": NOW}
+
+
+def test_cdx_16_the_report_stays_until_a_complete_pass() -> None:
+    first = collect(
+        answered("plus", template(description="Ask someone@example.com")), identifiers=SECRET
+    )
+    second = collect(failed("plus"), previous=first, identifiers=SECRET, now=NOW + HOUR)
+    third = collect(answered("plus"), previous=second, identifiers=SECRET, now=NOW + 2 * HOUR)
+    assert [e.identifier_found for e in (first, second, third)] == [True, True, False]
+
+
 @pytest.mark.parametrize("silent", ["plus", "pro"])
 def test_cdx_12_a_difference_between_answers_counts_although_another_is_silent(silent: str) -> None:
     mine, theirs = template(description="for A"), template(description="for B")

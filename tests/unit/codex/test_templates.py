@@ -15,8 +15,12 @@ FILTERED: list[tuple[Template, list[Template], Template]] = [
         ({"a": {"b": 1}}, [{"a": {"b": 1, "c": 2}}, {"a": {"b": 1}}], {"a": {"b": 1}}),
         # A field that is always null keeps its place, an item of a list does not.
         ({"a": "x", "b": ["x", None]}, [{"a": None, "b": [None]}], {"a": None, "b": [None]}),
-        # JSON has one type for numbers, and a boolean is not a number.
-        ({"a": 1, "b": 1.5}, [{"a": 0.5, "b": 1}], {"a": 1, "b": 1.5}),
+        # Codex may read a number into an unsigned integer of 32 bits.
+        ({"a": 1, "b": 1.5}, [{"a": 0.5, "b": 0.5}], {"a": 1, "b": 1.5}),
+        ({"a": 1.5, "b": 1.0, "c": -1, "d": 2**32, "e": 2**32 - 1}, [dict.fromkeys("abcde", 1)], {"e": 2**32 - 1}),
+        ({"a": -2, "b": 2**33}, [{"a": -1, "b": 2**32}], {"a": -2, "b": 2**33}),
+        ({"a": {"b": 1.5, "c": 1}}, [{"a": {"b": 1, "c": 1}}], {}),
+        # A boolean is not a number.
         ({"a": True, "b": 1, "c": "1"}, [{"a": 1, "b": False, "c": 1}], {}),
         ({"a": None}, [{"a": 1}], {}),
         ({"a": None}, [{"a": 1}, {"a": None}], {"a": None}),
@@ -86,6 +90,19 @@ def test_example_20_model_messages_need_instructions(messages: object) -> None:
         {"context_window": 1000.0},
         {"max_context_window": 1000.0},
         {"supported_reasoning_levels": [{"effort": "low"}]},
+        {"multi_agent_reasoning_effort": ""},
+        {
+            "model_messages": {
+                "instructions_template": "Hi",
+                "guardian_v2": {"reasoning_effort": ""},
+            }
+        },
+        {
+            "model_messages": {
+                "instructions_template": "Hi",
+                "guardian_v2": {"async_classifier_mode": "x"},
+            }
+        },
     ],
 )
 def test_cdx_24_codex_would_reject_the_list(change: dict[str, object]) -> None:
@@ -94,7 +111,7 @@ def test_cdx_24_codex_would_reject_the_list(change: dict[str, object]) -> None:
 
 
 def test_cdx_24_a_number_that_cpa_cannot_read_is_not_complete() -> None:
-    official = [template(limit=1)]
+    official = [template(limit=0.5)]
     assert is_complete(filter_template(template(limit=10**300), official))
     assert not is_complete(filter_template(template(limit=10**400), official))
 

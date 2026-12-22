@@ -38,7 +38,7 @@ models:
   codex-catalog: http://127.0.0.1:8318/codex_client_models.json
 ```
 
-CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why, and `uv run gossnab check` prints the same without starting the service. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why. `uv run gossnab check` prints the same without starting the service, except for Codex models. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
 ## With a management key
 
@@ -50,7 +50,7 @@ url = "http://127.0.0.1:8317"
 key_file = "/path/to/cpa_key"
 ```
 
-Start it with `uv run gossnab serve --config gossnab.toml`.
+Start it with `uv run gossnab serve --config gossnab.toml`, or set `GOSSNAB_CPA_URL` and `GOSSNAB_CPA_KEY_FILE` instead. If CLIProxyAPI runs on another host or in another container, it must allow remote management.
 
 - **The key gives full control of CLIProxyAPI.** Keep it in a file that only Gossnab can read. Gossnab never logs or shows it, and stops calling after it is rejected.
 - **Codex:** once an hour, CLIProxyAPI sends one read-only request per connected account to ask for its models. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.

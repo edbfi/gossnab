@@ -40,6 +40,7 @@ TEMPLATE: Template = {
     "shell_type": "shell_command",
     "supported_in_api": True,
     "support_verbosity": False,
+    "supports_parallel_tool_calls": True,
     "truncation_policy": {"mode": "tokens", "limit": 10000},
     "experimental_supported_tools": ["clock"],
     "use_responses_lite": False,

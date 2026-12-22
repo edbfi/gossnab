@@ -71,7 +71,7 @@ class Evidence(Struct, frozen=True, kw_only=True):
     models: Mapping[str, Model]
     # When accounts last returned different templates, by slug (CDX-12).
     disagreed: Mapping[str, Annotated[datetime, Meta(tz=True)]]
-    # Whether the last pass withheld a model because of CDX-16.
+    # Whether a pass since the last complete one withheld a model because of CDX-16.
     identifier_found: bool
 
 
@@ -150,7 +150,7 @@ def update_evidence(
         agreed = agreed_template(given, official.values())
         if given and agreed is None:
             disagreed[slug] = now
-        elif everyone:
+        elif given and everyone:
             _ = disagreed.pop(slug, None)
         if slug in disagreed:
             model = Model(template=None, max_output_tokens=None)
@@ -179,7 +179,9 @@ def update_evidence(
         models=models,
         # The difference itself is remembered, but no name that tells something about an account.
         disagreed={s: seen for s, seen in disagreed.items() if not identifiers.occur_in(s)},
-        identifier_found=bool(revealing),
+        # The model has left its tier, so an incomplete pass may not find the identifier again.
+        identifier_found=bool(revealing)
+        or (previous is not None and previous.identifier_found and not everyone),
     )
 
 

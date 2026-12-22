@@ -3,6 +3,7 @@
 
 import asyncio
 from contextlib import suppress
+lazy from collections.abc import Mapping
 
 import msgspec
 from msgspec import Struct
@@ -12,6 +13,7 @@ from gossnab.codex.evidence import Outcome, read_answer
 from gossnab.net.fetch import FetchError
 from gossnab.sources.table import MIB
 lazy from gossnab.codex.accounts import Account, Listing
+lazy from gossnab.codex.templates import Template
 lazy from gossnab.cpa.client import Calls
 
 # Never derived from anything: CPA sends a real token to whatever address it is given (CDX-2).
@@ -28,6 +30,8 @@ class Pass(Struct, frozen=True, kw_only=True):
     listing: Listing
     # One for each account in the listing.
     outcomes: tuple[Outcome, ...]
+    # Why accounts are incomplete, one reason for each. They name no account.
+    failures: tuple[str, ...]
 
 
 async def ask_accounts(calls: Calls, version: str) -> Pass:
@@ -40,18 +44,26 @@ async def ask_accounts(calls: Calls, version: str) -> Pass:
     listing = await asyncio.to_thread(read_listing, answer.body)
     # An account without an answer in time is incomplete (CDX-3).
     outcomes = [Outcome(plan=account.plan, answer=None) for account in listing.accounts]
+    failures = dict.fromkeys(range(len(outcomes)), "no answer in time")
 
     async def ask(index: int, account: Account) -> None:
-        outcomes[index] = await _ask(calls, account, version)
+        try:
+            answer = await _ask(calls, account, version)
+        except (FetchError, ValueError) as error:
+            failures[index] = str(error)
+        else:
+            outcomes[index] = Outcome(plan=account.plan, answer=answer)
+            del failures[index]
 
     with suppress(TimeoutError):
         async with asyncio.timeout_at(end), asyncio.TaskGroup() as tasks:
             for index, account in enumerate(listing.accounts):
                 _ = tasks.create_task(ask(index, account))
-    return Pass(listing=listing, outcomes=tuple(outcomes))
+    return Pass(listing=listing, outcomes=tuple(outcomes), failures=tuple(failures.values()))
 
 
-async def _ask(calls: Calls, account: Account, version: str) -> Outcome:
+async def _ask(calls: Calls, account: Account, version: str) -> Mapping[str, tuple[Template, ...]]:
+    """Return the account's answer; raise FetchError or ValueError if there is no valid one."""
     request = {
         "auth_index": account.auth_index.reveal(),
         "method": "GET",
@@ -62,17 +74,13 @@ async def _ask(calls: Calls, account: Account, version: str) -> Outcome:
             "Chatgpt-Account-Id": account.account_id.reveal(),
         },
     }
-    try:
-        answer = await calls.send(
-            "POST",
-            "requests/api-call",
-            json=msgspec.json.encode(request),
-            deadline=CALL_SECONDS,
-            max_bytes=ANSWER_BYTES,
-        )
-        if answer.status != 200:
-            return Outcome(plan=account.plan, answer=None)
-        models = await asyncio.to_thread(read_answer, answer.body)
-    except FetchError, ValueError:
-        return Outcome(plan=account.plan, answer=None)
-    return Outcome(plan=account.plan, answer=models)
+    answer = await calls.send(
+        "POST",
+        "requests/api-call",
+        json=msgspec.json.encode(request),
+        deadline=CALL_SECONDS,
+        max_bytes=ANSWER_BYTES,
+    )
+    if answer.status != 200:
+        raise FetchError(f"CPA answered with status {answer.status}")
+    return await asyncio.to_thread(read_answer, answer.body)

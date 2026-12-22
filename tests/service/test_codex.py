@@ -182,6 +182,19 @@ def test_cdx_9_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
     with_accounts(tmp_path, test)
 
 
+def test_cdx_13_the_last_version_from_npm_survives_a_restart(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus")]
+        _ = await world.ask()
+        world.fake.documents["/primary/codex-version"] = b"unusable"
+        world.restart().sources.restore()
+        _ = await world.check()
+        _ = await world.ask()
+        assert [str(call["url"]).rpartition("=")[2] for call in cpa.relayed] == ["1.2.3"] * 2
+
+    with_accounts(tmp_path, test)
+
+
 def test_cdx_13_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]
@@ -272,10 +285,14 @@ def test_prv_1_nothing_names_an_account(
         shown += [
             http.get("/codex_client_models.json").text,
             caplog.text,
-            repr(world.service.codex),
+            repr(world.service.codex and (world.service.codex.evidence, world.service.codex.error)),
         ]
         shown += [path.read_text() for path in map(Path, os.scandir(tmp_path))]
         assert any(NEW in text for text in shown)
+        assert (
+            "1 of 2 Codex accounts gave no valid answer: the service answered with status 401"
+            in caplog.text
+        )
         for name in ("anna", "carla"):
             assert not [text for text in shown if name in text]
 

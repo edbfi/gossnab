@@ -89,11 +89,12 @@ class Sources:
             clock=clock,
         )
 
-        # Only polled for the Codex module. It is cheap to ask again after a restart.
+        # Only polled for the Codex module. Stored, because an older version may hide models, and
+        # a pass without them would remove their evidence (CDX-13).
         self.codex_version: Poller[CodexVersion] = Poller(
             table.codex_version,
             reader=lambda: lambda _previous, body, _etag, _now: read_codex_version(body),
-            save=lambda _: None,
+            save=saving(snapshots.save_codex_version),
             changed=lambda: None,
             clock=clock,
         )
@@ -105,6 +106,7 @@ class Sources:
             self.client.restore(snapshots.load_client(self._directory))
             self.metadata.restore(snapshots.load_metadata(self._directory))
             self.ultra.restore(snapshots.load_ultra(self._directory))
+            self.codex_version.restore(snapshots.load_codex_version(self._directory))
 
     async def check_ultra(self, session: Session) -> float:
         if self.general.snapshot is None:

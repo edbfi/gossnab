@@ -17,6 +17,7 @@ from gossnab.sources.models_dev import check_metadata
 from gossnab.storage.atomic import replace_file
 lazy from gossnab.catalog.holds import GeneralSnapshot
 lazy from gossnab.codex.evidence import Evidence
+lazy from gossnab.sources.codex_version import CodexVersion
 lazy from gossnab.sources.models_dev import MetadataSnapshot
 lazy from gossnab.sources.ultra_page import UltraSnapshot
 
@@ -25,6 +26,7 @@ CLIENT = "official-client.json"
 METADATA = "metadata.json"
 ULTRA = "ultra.json"
 CODEX = "codex.json"
+CODEX_VERSION = "codex-version.json"
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,11 @@ class UltraFile(Struct, frozen=True, kw_only=True):
 class CodexFile(Struct, frozen=True, kw_only=True):
     format: Literal[1]
     evidence: Evidence
+
+
+class CodexVersionFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    snapshot: CodexVersion
 
 
 def load_general(directory: Path) -> GeneralSnapshot | None:
@@ -113,6 +120,18 @@ def load_codex(directory: Path) -> Evidence | None:
 def save_codex(directory: Path, evidence: Evidence) -> None:
     """Store the evidence, or raise OSError."""
     replace_file(directory / CODEX, msgspec.json.encode(CodexFile(format=1, evidence=evidence)))
+
+
+def load_codex_version(directory: Path) -> CodexVersion | None:
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(directory / CODEX_VERSION, CodexVersionFile, lambda _: None)
+    return file and file.snapshot
+
+
+def save_codex_version(directory: Path, snapshot: CodexVersion) -> None:
+    """Store the snapshot, or raise OSError."""
+    file = CodexVersionFile(format=1, snapshot=snapshot)
+    replace_file(directory / CODEX_VERSION, msgspec.json.encode(file))
 
 
 def _check_general(file: GeneralFile) -> None:

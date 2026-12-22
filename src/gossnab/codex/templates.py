@@ -33,8 +33,12 @@ type Int32 = Annotated[int, Meta(ge=-(2**31), le=2**31 - 1)]
 type Int64 = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
 
 
+# Values that Codex does not know are fine here, but not an empty one.
+type Effort = Annotated[str, Meta(min_length=1)]
+
+
 class Level(Struct, frozen=True, kw_only=True):
-    effort: str
+    effort: Effort
     description: str
 
 
@@ -49,8 +53,14 @@ class ServiceTier(Struct, frozen=True, kw_only=True):
     description: str
 
 
+class Guardian(Struct, frozen=True, kw_only=True):
+    async_classifier_mode: Literal["snapshot", "conversation"] | None = None
+    reasoning_effort: Effort | None = None
+
+
 class Messages(Struct, frozen=True, kw_only=True):
     instructions_template: Annotated[str, Meta(pattern=r"\S")]
+    guardian_v2: Guardian | None = None
 
 
 class CodexModel(Struct, frozen=True, kw_only=True):
@@ -72,6 +82,8 @@ class CodexModel(Struct, frozen=True, kw_only=True):
     max_context_window: Int64
     truncation_policy: Truncation
     experimental_supported_tools: list[str]
+    # Current versions do without it, but not those up to 0.147.
+    supports_parallel_tool_calls: bool
     supported_reasoning_levels: list[Level]
     # Codex could do without these, but CPA relies on them.
     apply_patch_tool_type: Literal["freeform"] | None
@@ -87,6 +99,7 @@ class CodexModel(Struct, frozen=True, kw_only=True):
     service_tiers: list[ServiceTier] = []
     default_service_tier: str | None = None
     skill_catalog_layout: Literal["legacy", "descriptions", "descriptions_and_names"] | None = None
+    multi_agent_reasoning_effort: Effort | None = None
     auto_compact_token_limit: Int64 | None = None
     effective_context_window_percent: Int64 = 95
 
@@ -185,6 +198,8 @@ def _known(value: object, official: Collection[object]) -> object:
     if not alike:
         # A field that is null in every official template stays, but without its value.
         return None if official and all(other is None for other in official) else MISSING
+    if isinstance(value, int | float) and not _is_plausible(value, alike):
+        return MISSING
     if is_object(value):
         objects = list(filter(is_object, alike))
         members = {
@@ -203,6 +218,16 @@ def _known(value: object, official: Collection[object]) -> object:
             if new is not MISSING and (new is not None or item is None)
         ]
     return value
+
+
+def _is_plausible(number: float, official: Collection[object]) -> bool:
+    """Return whether Codex can read a number where it reads the official ones.
+
+    It decodes most numbers into integer types, some of them unsigned and of 32 bits.
+    """
+    if not all(isinstance(other, int) and 0 <= other < 2**32 for other in official):
+        return True
+    return isinstance(number, int) and 0 <= number < 2**32
 
 
 def _fold(text: str) -> str:

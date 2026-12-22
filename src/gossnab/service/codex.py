@@ -118,7 +118,14 @@ class CodexModule:
             now=now,
         )
         self.last_pass = now
-        self.incomplete = any(outcome.answer is None for outcome in result.outcomes)
+        self.incomplete = bool(result.failures)
+        if result.failures:
+            logger.warning(
+                "%d of %d Codex accounts gave no valid answer: %s",
+                len(result.failures),
+                len(result.outcomes),
+                "; ".join(sorted(set(result.failures))),
+            )
         self.plan_unknown = result.listing.plan_unknown > 0
         if evidence != self.evidence:
             self.evidence = evidence
