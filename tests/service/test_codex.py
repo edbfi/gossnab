@@ -459,3 +459,19 @@ def test_the_log_does_not_name_a_model_that_is_withheld_for_an_identifier(
         assert "carla" not in caplog.text
 
     with_accounts(tmp_path, test)
+
+
+def test_the_log_says_why_a_codex_model_is_left_out(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(TRACE)
+
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [
+            Account("anna", "plus", template(NEW, description="one")),
+            Account("carla", "plus", template(NEW, description="other")),
+        ]
+        _ = await world.ask()
+        assert f"{NEW!r}: template_mismatch" in caplog.text
+
+    with_accounts(tmp_path, test)

@@ -103,7 +103,7 @@ max_megabytes = 1
 files = 3
 ```
 
-`GOSSNAB_LOG_LEVEL`, `GOSSNAB_LOG_FILE` and `GOSSNAB_LOG_ROTATE` do the same.
+`GOSSNAB_LOG_LEVEL` sets `level`. `GOSSNAB_LOG_FILE` and `GOSSNAB_LOG_ROTATE` set `file` and `rotate` to `true` or `false`. Messages of the web server's main process only go to standard error.
 
 ## Credits
 

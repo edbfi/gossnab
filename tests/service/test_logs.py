@@ -86,3 +86,9 @@ def test_a_full_disk_does_not_print_the_arguments(
     with log_file(Log(rotate=False), tmp_path):
         logger.warning("%(status)d", {"status": 404, "path": "/someone@example.com"})
     assert "someone" not in capsys.readouterr().err
+
+
+def test_the_error_that_ends_the_service_is_in_the_file(tmp_path: Path) -> None:
+    with pytest.raises(ZeroDivisionError), log_file(Log(), tmp_path):
+        _ = 1 / 0
+    assert "ZeroDivisionError" in (tmp_path / FILE).read_text()

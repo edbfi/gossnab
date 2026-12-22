@@ -86,6 +86,10 @@ def log_file(log: Log, directory: Path) -> Generator[None]:
     raising, logging.raiseExceptions = logging.raiseExceptions, False
     try:
         yield
+    except Exception:
+        # Granian only tells standard error.
+        logger.critical("stopping because of an error", exc_info=True)
+        raise
     finally:
         logging.raiseExceptions = raising
         root.removeHandler(handler)
