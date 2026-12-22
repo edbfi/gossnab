@@ -757,6 +757,7 @@ gossnab/
   AGENTS.md  CLAUDE.md  (imports AGENTS.md)
   .pre-commit-config.yaml
   .github/            dependabot.yml, workflows/ (15.6)
+  assets/             gossnab-logo.svg
   docs/               specification.md
   src/gossnab/
     __main__.py       entry point of `python -m gossnab`

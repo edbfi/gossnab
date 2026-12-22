@@ -1,13 +1,36 @@
-# Gossnab
+<p align="center">
+  <img src="assets/gossnab-logo.svg" alt="Gossnab logo" width="160" height="160">
+</p>
 
-Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves the official catalogs plus entries for models that have been released but not listed yet. When the official entry arrives, Gossnab's entry disappears.
+<h1 align="center">Gossnab</h1>
 
-**Under development.** It starts and answers `/health` and `/status`, but serves no catalogs yet. The plan is in [docs/specification.md](docs/specification.md).
+<p align="center">
+  <strong>New models for CLIProxyAPI, before its catalogs list them</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/edbfi/gossnab/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat" alt="License: AGPL-3.0-or-later"></a>
+  <a href="https://github.com/python/cpython" title="CPython source"><img src="https://img.shields.io/badge/Python-3776AB?style=flat&amp;logo=python&amp;logoColor=white" alt="Python"></a>
+  <a href="https://github.com/litestar-org/litestar" title="Litestar source"><img src="https://img.shields.io/badge/Litestar-3D4451?style=flat" alt="Litestar"></a>
+  <a href="https://github.com/emmett-framework/granian" title="Granian source"><img src="https://img.shields.io/badge/Granian-2094F3?style=flat" alt="Granian"></a>
+  <a href="https://github.com/edbfi/gossnab/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/edbfi/gossnab/ci.yml?branch=main&amp;event=push&amp;label=CI&amp;style=flat" alt="CI on main"></a>
+</p>
+
+Gossnab is a small self-hosted service that [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) reads instead of its official model catalogs. It serves those catalogs plus entries for models that are released but not listed yet. Once the official entry arrives, Gossnab's own disappears.
+
+**Under development:** it starts and answers `/status`, but serves no catalogs yet. The [specification](docs/specification.md) describes what is coming.
+
+## Quick start
+
+Requires [uv](https://docs.astral.sh/uv/).
 
 ```sh
-uv sync
+git clone https://github.com/edbfi/gossnab
+cd gossnab
 uv run gossnab serve
 ```
+
+Then open <http://127.0.0.1:8318/status>. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
 ## License
 

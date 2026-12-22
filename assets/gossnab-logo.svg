@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Gossnab logo</title>
+  <desc id="desc">A catalog list whose last line is a newly added entry marked with a plus.</desc>
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="#2a1a1c" stroke="#9b7478" stroke-width="2"/>
+  <g fill="#f3f6fa">
+    <circle cx="68" cy="76" r="13"/><rect x="98" y="63" width="104" height="26" rx="13"/>
+    <circle cx="68" cy="128" r="13"/><rect x="98" y="115" width="76" height="26" rx="13"/>
+  </g>
+  <path d="M68 163v34m-17-17h34" fill="none" stroke="#e8505b" stroke-width="12" stroke-linecap="round"/>
+  <rect x="98" y="167" width="90" height="26" rx="13" fill="#e8505b"/>
+</svg>
