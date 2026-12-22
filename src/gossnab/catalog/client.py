@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""CPA's rules for the client catalog (CLI-1, CLI-2)."""
+"""The client catalog: what is kept of it and CPA's rules for it (CLI-1, CLI-2)."""
 
 import math
 from typing import Annotated
 
 import msgspec
-from msgspec import UNSET, Meta, Struct, UnsetType
+from msgspec import UNSET, Meta, Raw, Struct, UnsetType
 
 from gossnab.catalog.strict_json import check_spelling, decode
 
@@ -38,6 +38,18 @@ class Template(Struct, frozen=True, kw_only=True):
 
 class Catalog(Struct, frozen=True, kw_only=True):
     models: Annotated[list[Template], Meta(min_length=1)]
+
+
+class ClientSnapshot(Struct, frozen=True, kw_only=True):
+    """The accepted client catalog, with its exact bytes."""
+
+    document: Raw
+    etag: str | None
+
+    @property
+    def validator(self) -> str | None:
+        """The ETag to send."""
+        return self.etag
 
 
 def check_client_catalog(data: bytes) -> None:

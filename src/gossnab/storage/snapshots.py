@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The snapshot files: their formats and versions (STO-2)."""
+
+import logging
+from typing import Literal
+lazy from collections.abc import Callable
+lazy from pathlib import Path
+
+import msgspec
+from msgspec import Raw, Struct
+
+from gossnab.catalog.client import ClientSnapshot, check_client_catalog
+from gossnab.catalog.general import check_sections
+from gossnab.storage.atomic import replace_file
+lazy from gossnab.catalog.holds import GeneralSnapshot
+
+GENERAL = "official-general.json"
+CLIENT = "official-client.json"
+
+logger = logging.getLogger(__name__)
+
+
+class GeneralFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    snapshot: GeneralSnapshot
+
+
+class ClientFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    # A string, because embedded JSON would lose the whitespace around the document.
+    document: str
+    etag: str | None
+
+
+def load_general(directory: Path) -> GeneralSnapshot | None:
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(directory / GENERAL, GeneralFile, lambda f: check_sections(f.snapshot.sections))
+    return file and file.snapshot
+
+
+def save_general(directory: Path, snapshot: GeneralSnapshot) -> None:
+    """Store the snapshot, or raise OSError."""
+    file = GeneralFile(format=1, snapshot=snapshot)
+    replace_file(directory / GENERAL, msgspec.json.encode(file))
+
+
+def load_client(directory: Path) -> ClientSnapshot | None:
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(
+        directory / CLIENT, ClientFile, lambda f: check_client_catalog(f.document.encode())
+    )
+    return file and ClientSnapshot(document=Raw(file.document.encode()), etag=file.etag)
+
+
+def save_client(directory: Path, snapshot: ClientSnapshot) -> None:
+    """Store the snapshot, or raise OSError."""
+    document = bytes(snapshot.document).decode()
+    file = ClientFile(format=1, document=document, etag=snapshot.etag)
+    replace_file(directory / CLIENT, msgspec.json.encode(file))
+
+
+def _load[T](path: Path, shape: type[T], check: Callable[[T], None]) -> T | None:
+    """Return the checked file. One that cannot be used is set aside and counts as absent."""
+    try:
+        data = path.read_bytes()
+        # msgspec does not notice invalid UTF-8 in raw values.
+        _ = data.decode()
+        file = msgspec.json.decode(data, type=shape)
+        check(file)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError) as error:
+        logger.warning("Ignoring %s, which cannot be used: %s", path, error)
+        _set_aside(path)
+        return None
+    return file
+
+
+def _set_aside(path: Path) -> None:
+    try:
+        _ = path.replace(path.with_name(f"{path.name}.corrupt"))
+    except OSError as error:
+        logger.warning("Could not rename %s: %s", path, error)
