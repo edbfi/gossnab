@@ -965,17 +965,17 @@ Gossnab follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci), the owner's sha
 
 This comes first (M0), because later PRs depend on it. It follows `edbfi-ci/SETUP.md`. The order matters: auto-merge without a ruleset merges at once.
 
-State on 2026-12-22 **[V]**: public; Actions enabled with a read-only default token; secret scanning and push protection on. Both secrets below are stored, and `pullfrog.yml` is on `main`. There is no ruleset. SHA pinning, auto-merge, branch deletion, sign-off, Dependabot alerts and security updates are off, and all three merge methods are allowed.
+State on 2026-12-22 **[V]**: everything below is done, except the owner's checks in steps 4 and 6.
 
 | Step | Who | Action |
 |---|---|---|
-| 1 | Agent | First PR: project skeleton with `/health` and a minimal `/status`, this document, and all files of 15.6 **except** `dependabot-auto-merge.yml` and `live.yml`. Merge it once `ci-ok` and `pr-policy` pass |
-| 2 | Agent, once the owner agrees | Apply the settings and the ruleset below, except Dependabot alerts and security updates |
+| 1 | Done | First PR (#2): project skeleton with `/health` and a minimal `/status`, this document, and all files of 15.6 **except** `dependabot-auto-merge.yml` and `live.yml` |
+| 2 | Done | Apply the settings and the ruleset below, except Dependabot alerts and security updates |
 | 3 | Done | `gossnab` was added to the two access tokens and the secrets below were stored on 2026-12-22 |
 | 4 | Done, except for one check by the **owner** | Pullfrog is active, `pullfrog.yml` was merged in PR #1, and the review prompt and the settings that its command line offers follow `edbfi-ci`. Still to do in its console: turn off `oss`, and compare the bot PR and base branch switches with `pullfrog-settings.json` |
-| 5 | Agent | Second PR: `dependabot-auto-merge.yml` |
-| 6 | Agent, once the owner agrees | Turn on Dependabot alerts, then security updates. Grouped security updates can only be set in the web interface |
-| 7 | Agent | Check the result: run `immortality.yml` by hand, and comment `@dependabot recreate` on any Dependabot PR opened before step 5. The first new Dependabot PR should merge without help, but M0 does not wait for one |
+| 5 | Done | Second PR (#3): `dependabot-auto-merge.yml` |
+| 6 | Done, except for one switch by the **owner** | Turn on Dependabot alerts, then security updates. Grouped security updates can only be set in the web interface |
+| 7 | Done | Check the result: `immortality.yml` ran by hand, and the first Dependabot PR (#4) merged without help |
 
 **Secrets**
 
@@ -984,7 +984,7 @@ State on 2026-12-22 **[V]**: public; Actions enabled with a read-only default to
 | `DEPENDENCY_AUTOMERGE_TOKEN` | **Dependabot**, never Actions | `edbfi-dependabot-auto-merge`: Contents, Pull requests and Workflows, read and write | `dependabot-auto-merge.yml` |
 | `IMMORTALITY_TOKEN` | Actions | `edbfi-workflow-immortality`: Actions read and write, Metadata read | `immortality.yml` |
 
-Both are existing fine-grained tokens with `gossnab` in their repository list. GitHub accepted both as valid when they were stored. Their permissions are proven by the first `immortality.yml` run and the first Dependabot PR. GitHub never shows a token or secret again. If the owner did not keep a value, the token must be regenerated, and the secret then replaced in **every** repository that uses it. To replace one, the owner enters the value in a prompt, never in a chat or on a command line:
+Both are existing fine-grained tokens with `gossnab` in their repository list. GitHub accepted both as valid when they were stored. The first `immortality.yml` run and the first Dependabot PR proved their permissions. GitHub never shows a token or secret again. If the owner did not keep a value, the token must be regenerated, and the secret then replaced in **every** repository that uses it. To replace one, the owner enters the value in a prompt, never in a chat or on a command line:
 
 ```sh
 gh secret set DEPENDENCY_AUTOMERGE_TOKEN --app dependabot --repo edbfi/gossnab
@@ -1004,7 +1004,7 @@ Nothing else is needed here; the Docker repository has its own secrets (15.8). P
 
 ### 15.8 Docker repository
 
-The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. A complete draft of the `nightly` branch exists. It has exactly the template's layout, and it was built and run on the real base image with local Gossnab sources on amd64 **[V]**.
+The image is built in a separate repository, `edbfi/gossnab-docker`, like the owner's other images. It follows the Hotio structure and uses the shared workflows in `edbfi/base-image`. The template is `bazarr-scribe-adapter-docker`, which also packages a Litestar and Granian application by the owner. The `nightly` branch has exactly the template's layout. Its image starts and answers on both architectures, and stops cleanly on amd64 **[V]**. Stopping the container on arm64 still has to be checked on a real machine; CI only shows that the service itself stops cleanly there.
 
 **Layout**
 
@@ -1041,20 +1041,20 @@ gossnab-docker/
 
 Compared with an image built here, the Hotio structure means that the container starts as root and then switches to `PUID`, uses a writable root file system, and has no provenance attestation. The owner accepts this for consistency with the other images.
 
-**When.** The repository already exists, so that the access tokens can include it. `nightly` is pushed right after the first PR of M0 is merged, because the image needs an installable application that answers `/status`. Only `nightly` publishes at first, so the owner can run every milestone on their own server. `release` starts publishing with the first Gossnab release (M5).
+**When.** Only `nightly` publishes at first, so the owner can run every milestone on their own server. `release` starts publishing with the first Gossnab release (M5).
 
 **Setup**
 
 | Step | Who | Action |
 |---|---|---|
-| 1 | **Owner** | Approve the draft |
+| 1 | Done | The owner approved the draft |
 | 2 | Done | `edbfi/gossnab-docker` was created on 2026-12-22 with default branch `release` and the settings below. `release` holds only the licence, README, logo, `.git*` files, `immortality.yml` and `pullfrog.yml` |
-| 3 | Done, except for Pullfrog | Both access tokens include `gossnab-docker`, and the three secrets below are stored. The **owner** still has to activate the repository in Pullfrog's console and turn off `oss` there |
+| 3 | Done, except for one switch | Both access tokens include `gossnab-docker`, and the three secrets below are stored. Pullfrog is active; the **owner** still has to turn off `oss` in its console |
 | 4 | Done | The Pullfrog settings and review prompt of `edbfi-ci` are applied |
-| 5 | Agent, after the first PR of M0 | Run `./build.sh update` on the draft, so `meta.json` holds a real commit, and push it as `nightly`, with the full URL because `pushurl` is blocked (step 8). Check the build on both architectures. Then add `call-update.yml` to `release`, but **not** `call-build.yml`: there is no release to build. GitHub runs schedules only from the default branch |
-| 6 | **Owner** | Set the new GHCR package to public. New packages are private at first **[A]** |
-| 7 | Agent | Run `call-update` by hand and check its `nightly` job. Until step 9, its `release` job changes nothing: that branch has no `meta.json` and no image, so "Update packages.txt" reports an error that does not fail the run. `immortality` already ran successfully on 2026-12-22 |
-| 8 | Agent | PR to `edbfi-ci`: add `gossnab-docker` to the Hotio family in `AGENTS.md`. Set `remote.origin.pushurl` to `no-push-allowed` in every clone, as that file requires |
+| 5 | Done | Push the draft as `nightly`, with a real commit in `meta.json` and with the full URL because `pushurl` is blocked (step 8). Then add `call-update.yml` to `release`, but **not** `call-build.yml`: there is no release to build. GitHub runs schedules only from the default branch |
+| 6 | Not needed | The GHCR package was public from the start **[V]** |
+| 7 | Done | Run `call-update` by hand and check its `nightly` job. Until step 9, its `release` job changes nothing, because that branch has no `meta.json` and no image. `immortality` ran successfully too |
+| 8 | Done | `gossnab-docker` is in the Hotio family in `edbfi-ci`'s `AGENTS.md`. Set `remote.origin.pushurl` to `no-push-allowed` in every clone, as that file requires |
 | 9 | Agent, at M5 | After the first Gossnab release, add `call-build.yml` and the image files to `release` through a PR from `workflows`, with the release `version__command`, `"latest": true`, the description `Releases` and `:release` in the README's Compose example. Run `./build.sh update` before opening it, and check that `version` in `meta.json` equals the published tag: the merge builds that version at once |
 
 **Secrets,** all in the Actions store:
