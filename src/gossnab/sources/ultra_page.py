@@ -13,8 +13,10 @@ from gossnab.catalog.sections import GOOGLE_ID
 # How long a list confirms after its last successful check (ULT-3).
 VALIDITY = timedelta(days=7)
 # Used line by line, so that a stray backtick cannot pair up with one in a later line.
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})([^`]*)")
-CODE_SPAN = re.compile(r"(?<!`)(`++)([^`]+)\1(?!`)")
+# What can stand before a fence: indentation, quotes and list markers.
+CONTAINERS = " \t>*+-"
+FENCE = re.compile(r"(`{3,}|~{3,})([^`]*)")
+CODE_SPAN = re.compile(r"(?<!`)(`++)(.+?)(?<!`)\1(?!`)")
 
 
 class UltraSnapshot(Struct, frozen=True, kw_only=True):
@@ -53,7 +55,7 @@ def _outside_fences(text: str) -> Iterator[str]:
     """Yield the lines that are not part of a fenced block, which may hold examples."""
     fence = ""
     for line in text.splitlines():
-        match = FENCE.fullmatch(line)
+        match = FENCE.fullmatch(line.lstrip(CONTAINERS))
         if not fence:
             if match:
                 fence = match[1]

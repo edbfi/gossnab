@@ -17,6 +17,8 @@ MAX_MODELS = 500
 LONGEST_TEXT = 200
 
 type Text = Annotated[str, Meta(pattern=r"\S", max_length=LONGEST_TEXT)]
+# CPA trims IDs, so one with spaces around it would be another model than it seems.
+type Id = Annotated[str, Meta(pattern=r"^\S(.*\S)?\Z", max_length=LONGEST_TEXT)]
 type Words = Annotated[tuple[Annotated[str, Meta(max_length=50)], ...], Meta(max_length=20)]
 type Limit = Annotated[int, Meta(gt=0, le=2**63 - 1)]
 type Budget = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
@@ -25,7 +27,7 @@ type Budget = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
 class Record(Struct, frozen=True, kw_only=True):
     """What Gossnab uses of one model (MET-5)."""
 
-    id: Text
+    id: Id
     name: Text
     release_date: datetime.date
     context: Limit
@@ -46,6 +48,8 @@ class Skipped(Struct, frozen=True, kw_only=True):
 
     id: str
     reason: str
+    # None if the date could not be read either.
+    released: datetime.date | None = None
 
 
 class Provider(Struct, frozen=True, kw_only=True):
@@ -104,10 +108,14 @@ class BudgetOption(Struct, frozen=True, kw_only=True, tag="budget_tokens"):
 OPTIONS = ("effort", "toggle", "budget_tokens")
 
 
+class Dated(Struct, frozen=True, kw_only=True):
+    release_date: datetime.date
+
+
 class Model(Struct, frozen=True, kw_only=True):
     """A model as models.dev writes it."""
 
-    id: Text
+    id: Id
     name: Text
     release_date: datetime.date
     limit: Limits
@@ -164,12 +172,22 @@ def _provider(data: Raw | None) -> Provider:
         try:
             records[key] = _record(key, model)
         except ValueError as error:
-            skipped.append(Skipped(id=key[:LONGEST_TEXT], reason=str(error)))
+            skipped.append(
+                Skipped(id=key[:LONGEST_TEXT], reason=str(error), released=_released(model))
+            )
     if not records:
         raise ValueError("no valid model" if skipped else "no models")
     if len(records) > MAX_MODELS:
         raise ValueError(f"more than {MAX_MODELS} models")
     return Provider(records=records, skipped=tuple(skipped[:MAX_MODELS]))
+
+
+def _released(data: Raw) -> datetime.date | None:
+    """Return the date of an invalid record, which decides whether /status shows it (10.2)."""
+    try:
+        return msgspec.convert(msgspec.json.decode(data), Dated).release_date
+    except ValueError, RecursionError:
+        return None
 
 
 def _record(key: str, data: Raw) -> Record:

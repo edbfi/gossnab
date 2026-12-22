@@ -68,7 +68,7 @@ def select(
     return select_additions(
         official,
         {provider: {record.id: record for record in found} for provider in PROVIDERS},
-        dict.fromkeys(PROVIDERS, skipped),
+        dict.fromkeys(PROVIDERS, dict.fromkeys(skipped)),
         sections=SETTINGS,
         models=models,
         confirmed=set(IDS[::2]),

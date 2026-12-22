@@ -104,11 +104,19 @@ def test_ult_3_a_page_that_comes_back_confirms_again(tmp_path: Path) -> None:
         _ = await world.check(7 * 24 * 60)
         assert new not in world.served("google-ultra")
         world.fake.documents["/primary/ultra"] = page
-        async with open_session() as session:
-            _ = await world.sources.check_ultra(session)
-        # Only a requested build can bring it back, as the deadline has passed.
-        _ = await asyncio.wait_for(world.service.builder.step(), 5)
-        assert new in world.served("google-ultra")
+        # The list expires again while a check is under way, which starts just before that.
+        for early in (timedelta(), timedelta(seconds=1)):
+            world.now += timedelta(days=7) - early
+            async with open_session() as session:
+                checking = asyncio.create_task(world.sources.check_ultra(session))
+                await asyncio.sleep(0)
+                world.now += early
+                world.service.builder.build()
+                assert new not in world.served("google-ultra")
+                _ = await checking
+            # Only a requested build can bring it back, as the deadline has passed.
+            _ = await asyncio.wait_for(world.service.builder.step(), 5)
+            assert new in world.served("google-ultra")
 
     scenario(test, tmp_path)
 
@@ -234,8 +242,8 @@ def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: P
             assert world.served("claude") == OFFICIAL
             assert current_problems(world.service) == ["build_failed"]
             # The next build may work, so a known deadline still counts.
-            world.service.builder.build()
-            assert build(world.sources.inputs(world.service.settings)).deadline is not None
+            result = build(world.sources.inputs(world.service.settings))
+            assert result.deadline == datetime(2026, 12, 2, tzinfo=UTC)
         _ = await world.check()
         assert world.served("claude") == [*OFFICIAL, "x"]
         assert not current_problems(world.service)
@@ -262,6 +270,7 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
                 model("gemini-example-5", released),
                 model("gemini-example-tts", released),
                 {"id": "gemini-\x1b[2J\n+ fake"},
+                model("gemini-old-tts", "2025-05-20", limit={"context": 8, "output": 16}),
             ]
         )
         settings, table = world.service.settings, world.table
@@ -275,4 +284,6 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
     assert f"gemini\n  + gemini-example-5: metadata, released {date.today()}" in output
     assert "  - gemini-example-tts: id_pattern" in output
     assert "general: unexpected HTTP status 500" in output
+    # An invalid record with an old date is no news (10.2).
+    assert "gemini-old-tts" not in output
     assert "  - gemini-\\x1b[2J\\n+ fake: invalid_record" in output

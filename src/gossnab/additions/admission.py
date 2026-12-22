@@ -4,7 +4,7 @@
 import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
-lazy from collections.abc import Collection, Iterable
+lazy from collections.abc import Collection, Iterable, Mapping
 
 from msgspec import Struct
 
@@ -37,7 +37,7 @@ type Reason = Literal[
 class Rejection(Struct, frozen=True, kw_only=True):
     id: str
     reason: Reason
-    # None if the record could not be read.
+    # None if the record has no readable date.
     released: date | None
 
 
@@ -55,7 +55,7 @@ class Admission(Struct, frozen=True, kw_only=True):
 def admit(
     rules: Automatic,
     records: Iterable[Record],
-    skipped: Iterable[str],
+    skipped: Mapping[str, date | None],
     *,
     official: Collection[str],
     settings: AutomaticSection,
@@ -64,9 +64,12 @@ def admit(
 ) -> Admission:
     """Apply the rules in order; the first one that fails gives the reason.
 
-    `skipped` has the IDs of unreadable records, `confirmed` those on Google's Ultra page.
+    `skipped` has the release dates of invalid records by ID, `confirmed` those on Google's Ultra page.
     """
-    rejected = [Rejection(id=i, reason="invalid_record", released=None) for i in skipped]
+    rejected = [
+        Rejection(id=name, reason="invalid_record", released=released)
+        for name, released in skipped.items()
+    ]
 
     def reject(record: Record, reason: Reason) -> None:
         rejected.append(Rejection(id=record.id, reason=reason, released=record.release_date))

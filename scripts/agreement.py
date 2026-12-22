@@ -3,7 +3,7 @@
 
 import asyncio
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from pathlib import Path
 
 import msgspec
@@ -45,6 +45,14 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
     providers = read_metadata(None, metadata, None, datetime.now(UTC)).providers
     no_donors: dict[str, dict[str, Entry]] = {name: {} for name in SECTIONS}
     rows: list[str] = []
+    recent = datetime.combine(SINCE, time(), UTC).timestamp()
+    # Such a model says nothing about the mapping, but Gossnab could not have added it.
+    missing = {
+        (name, model)
+        for name in GUARANTEED
+        for model, entry in official[name].items()
+        if (entry.created or 0) >= recent
+    }
     broken = False
     count = guaranteed_count = 0
     for name in sorted(AUTOMATIC):
@@ -59,6 +67,7 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
             guaranteed_count += name in GUARANTEED
             rebuilt = build_addition(name, record, no_donors, origin="metadata").entry
             ours = compared(msgspec.json.decode(rebuilt, type=Entry))
+            missing.discard((name, record.id))
             for field, theirs in compared(entry).items():
                 if ours[field] == theirs:
                     continue
@@ -72,6 +81,7 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
         "| Section | Model | Field | Official | From models.dev |",
         "|---|---|---|---|---|",
         *rows,
+        *(f"| {name} | {model} | entry | listed | missing |" for name, model in sorted(missing)),
     ]
     # Without an entry to compare, silence would look like agreement.
     return "\n".join(lines), guaranteed_count > 0 and not broken

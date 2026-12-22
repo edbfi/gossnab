@@ -99,6 +99,7 @@ def test_met_2_rejects_a_document_without_a_usable_provider(body: bytes) -> None
     [
         {"id": ""},
         {"id": "x" * 201},
+        {"id": " example-1"},
         {"name": " "},
         {"name": None},
         {"release_date": "2026-11"},

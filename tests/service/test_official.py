@@ -230,7 +230,8 @@ def test_arc_2_changes_are_published_by_the_running_service(tmp_path: Path) -> N
 
         async def sleep(seconds: float) -> None:
             waits.append(seconds)
-            if service.builder.publication.client is not None:
+            publication = service.builder.publication
+            if publication.general is not None and publication.client is not None:
                 published.set()
             await asyncio.sleep(0 if seconds <= 2 else 60)
 

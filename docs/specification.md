@@ -281,7 +281,7 @@ models.dev is community-maintained (MIT-licensed). It is good evidence that a mo
 
 Google AI Ultra in third-party apps offers a short, fixed list of models, which Google publishes on one documentation page. CPA cannot ask Google for this list. The page is therefore used as **confirmation**: it can allow a candidate, but never supplies metadata.
 
-- **ULT-1** The confirmed IDs are all inline code spans in the Markdown, outside fenced blocks, that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
+- **ULT-1** The confirmed IDs are all inline code spans in the Markdown, outside fenced blocks and other code spans, that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
 - **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`. Otherwise it has probably moved or changed format. The previous list then stays in use, and after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
 - **ULT-3** The list stops confirming anything 7 days after its last successful check. After a restart, the 7 days start again. This is a build deadline (`ARC-2`).
 - **ULT-4** Without a usable list, the section has no automatic additions. Official entries are not affected.

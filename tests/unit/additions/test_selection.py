@@ -30,7 +30,7 @@ def select(
     return select_additions(
         split(official or general()),
         {"google": {record.id: record for record in google}},
-        {"google": skipped},
+        {"google": dict.fromkeys(skipped)},
         sections=DEFAULTS | (sections or {}),
         models=models,
         confirmed=confirmed,

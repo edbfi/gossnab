@@ -96,11 +96,11 @@ class Sources:
     async def check_ultra(self, session: Session) -> float:
         if self.general.snapshot is None:
             return WAIT_FOR_OFFICIAL
-        expired = self._clock.now() >= self._confirmed_until()
+        until = self._confirmed_until()
         checked = self.ultra.last_success
         wait = await self.ultra.check(session)
-        if expired and self.ultra.last_success != checked:
-            # The same IDs confirm again, which the snapshot does not show.
+        if self.ultra.last_success != checked and self._clock.now() >= until:
+            # The list had expired, perhaps during this check, and the same IDs confirm again.
             self._changed()
         return wait
 

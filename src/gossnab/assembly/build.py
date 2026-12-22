@@ -2,7 +2,7 @@
 """One build and its fallback (P-4, MRG-3, MRG-4)."""
 
 lazy from collections.abc import Mapping
-lazy from datetime import datetime
+lazy from datetime import UTC, datetime, time, timedelta
 
 from msgspec import Raw, Struct
 
@@ -36,6 +36,7 @@ class Inputs(Struct, frozen=True, kw_only=True):
     models: tuple[ManualModel, ...]
 
 
+DAY = timedelta(days=1)
 NOTHING = Report(selection=None, faulty=())
 
 
@@ -75,6 +76,9 @@ def build(inputs: Inputs) -> Build:
         )
     except Exception as error:  # an unforeseen one must not cost the official data either (P-2)
         general = _checked(official)
+        # What failed may work tomorrow, and a release date may have come by then.
+        tomorrow = datetime.combine(inputs.now.astimezone(UTC).date() + DAY, time(), UTC)
+        deadline = min(deadline or tomorrow, tomorrow)
         return Build(
             general=general, client=client, report=NOTHING, deadline=deadline, failure=error
         )
@@ -87,7 +91,10 @@ def _select(
     return select_additions(
         official,
         {name: provider.records for name, provider in providers.items()},
-        {name: [s.id for s in provider.skipped] for name, provider in providers.items()},
+        {
+            name: {skipped.id: skipped.released for skipped in provider.skipped}
+            for name, provider in providers.items()
+        },
         sections=inputs.sections,
         models=inputs.models,
         confirmed=None if confirmation is None else confirmation.ids,

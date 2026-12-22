@@ -27,7 +27,7 @@ def judge(
     return admit(
         rules,
         records,
-        skipped,
+        dict.fromkeys(skipped),
         official=official,
         settings=settings,
         confirmed=confirmed,

@@ -34,7 +34,7 @@ class Selection(Struct, frozen=True, kw_only=True):
 def select_additions(
     official: Mapping[str, Raw],
     records: Mapping[str, Mapping[str, Record]],
-    skipped: Mapping[str, Collection[str]],
+    skipped: Mapping[str, Mapping[str, date | None]],
     *,
     sections: Mapping[str, AutomaticSection],
     models: Iterable[ManualModel],
@@ -43,7 +43,7 @@ def select_additions(
 ) -> Selection:
     """Select from accepted sections, and from records by provider and ID.
 
-    `skipped` has the IDs of each provider's unreadable records. `confirmed` has the IDs on
+    `skipped` has each provider's invalid records, by ID with their release date. `confirmed` has the IDs on
     Google's Ultra page, or is None without a usable list (ULT-4).
     """
     entries = official_entries(official)
@@ -57,7 +57,7 @@ def select_additions(
         admission = admit(
             rules,
             records.get(rules.provider, {}).values(),
-            skipped.get(rules.provider, ()),
+            skipped.get(rules.provider, {}),
             official=entries[name].keys(),
             settings=sections[name],
             confirmed=confirmed,

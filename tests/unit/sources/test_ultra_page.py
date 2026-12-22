@@ -17,6 +17,11 @@ OFFICIAL = {"gemini-official-1", "gemini-unlisted-1"}
         ("```\n`gemini-block`\n```\na stray ` here\n`gemini-after`", ["gemini-after"]),
         ("~~~~ md\n`gemini-block`\n~~~\n`gemini-still`\n~~~~\n`gemini-after`", ["gemini-after"]),
         ("```\n`gemini-never-closed`", []),
+        (
+            "> ```\n> `gemini-quoted`\n> ```\n- ~~~\n  `gemini-listed`\n  ~~~\n`gemini-after`",
+            ["gemini-after"],
+        ),
+        ("`` write `gemini-inner` ``", []),
     ],
 )
 def test_ult_1_confirms_whole_code_spans_that_are_google_ids(
