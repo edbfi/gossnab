@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Decides which public records may be added to a section (7.2)."""
+
+import re
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
+lazy from collections.abc import Collection, Iterable
+
+from msgspec import Struct
+
+from gossnab.catalog.strict_json import trim
+lazy from gossnab.catalog.sections import Automatic
+lazy from gossnab.config.settings import AutomaticSection
+lazy from gossnab.sources.models_dev import Record
+
+MOST_ADDITIONS = 10
+# CPA reads limits as 64-bit integers.
+LARGEST_LIMIT = 2**63 - 1
+DAY = timedelta(days=1)
+VERSION_SUFFIX = re.compile(r"-([0-9]{8}|latest)\Z")
+
+type Reason = Literal[
+    "invalid_record",
+    "official",
+    "excluded",
+    "alias",
+    "status",
+    "release_date",
+    "modality",
+    "id_pattern",
+    "not_confirmed",
+    "official_empty",
+    "limit",
+]
+
+
+class Rejection(Struct, frozen=True, kw_only=True):
+    id: str
+    reason: Reason
+    # None if the record could not be read.
+    released: date | None
+
+
+class Admission(Struct, frozen=True, kw_only=True):
+    """The outcome for one section."""
+
+    # Newest first.
+    admitted: tuple[Record, ...]
+    # By ID.
+    rejected: tuple[Rejection, ...]
+    # When the first record that is too far in the future passes ADM-6 (ARC-2).
+    next_release: datetime | None
+
+
+def admit(
+    rules: Automatic,
+    records: Iterable[Record],
+    skipped: Iterable[str],
+    *,
+    official: Collection[str],
+    settings: AutomaticSection,
+    confirmed: Collection[str] | None,
+    now: datetime,
+) -> Admission:
+    """Apply the rules in order; the first one that fails gives the reason.
+
+    `skipped` has the IDs of unreadable records, `confirmed` those on Google's Ultra page.
+    """
+    rejected = [Rejection(id=i, reason="invalid_record", released=None) for i in skipped]
+
+    def reject(record: Record, reason: Reason) -> None:
+        rejected.append(Rejection(id=record.id, reason=reason, released=record.release_date))
+
+    candidates: dict[str, Record] = {}
+    for record in records:
+        if not is_valid(record):
+            reject(record, "invalid_record")
+        elif record.id in official:
+            reject(record, "official")
+        elif record.id in settings.exclude:
+            reject(record, "excluded")
+        else:
+            candidates[record.id] = record
+
+    # Later rules do not bring an alias back: it is the same model under another name.
+    aliases = _aliases(candidates, official)
+    latest = now.astimezone(UTC).date() + DAY
+    remaining: list[Record] = []
+    upcoming: list[date] = []
+    for record in candidates.values():
+        if record.id in aliases:
+            reject(record, "alias")
+        elif record.status not in {None, "beta"}:
+            reject(record, "status")
+        elif not settings.released_after <= record.release_date <= latest:
+            reject(record, "release_date")
+            if record.release_date > latest:
+                upcoming.append(record.release_date)
+        elif "text" not in record.input_modalities or record.output_modalities != ("text",):
+            reject(record, "modality")
+        elif not _matches(rules, record.id):
+            reject(record, "id_pattern")
+        elif rules.ultra and record.id not in (confirmed or ()):
+            reject(record, "not_confirmed")
+        elif rules.ultra and not official:
+            reject(record, "official_empty")
+        else:
+            remaining.append(record)
+
+    remaining.sort(key=lambda record: (-record.release_date.toordinal(), record.id))
+    for record in remaining[MOST_ADDITIONS:]:
+        reject(record, "limit")
+    return Admission(
+        admitted=tuple(remaining[:MOST_ADDITIONS]),
+        rejected=tuple(sorted(rejected, key=lambda rejection: rejection.id)),
+        next_release=datetime.combine(min(upcoming) - DAY, time(), UTC) if upcoming else None,
+    )
+
+
+def is_valid(record: Record) -> bool:
+    """Return whether an entry can be built from the record (ADM-1)."""
+    return (
+        record.id != ""
+        and record.id == trim(record.id)
+        and trim(record.name) != ""
+        and 0 < record.output <= record.context <= LARGEST_LIMIT
+    )
+
+
+def _aliases(candidates: Collection[str], official: Collection[str]) -> set[str]:
+    """Return the candidates that are another name for an official or a better candidate (ADM-4)."""
+    names: dict[str, set[str]] = {}
+    for candidate in candidates:
+        names.setdefault(_undated(candidate), set()).add(candidate)
+    taken = {_undated(name) for name in official}
+    aliases: set[str] = set()
+    for undated, group in names.items():
+        if undated not in taken:
+            # Without a plain name, "-latest" sorts last, and otherwise the newest date does.
+            group.remove(undated if undated in group else max(group))
+        aliases |= group
+    return aliases
+
+
+def _undated(name: str) -> str:
+    return VERSION_SUFFIX.sub("", name)
+
+
+def _matches(rules: Automatic, name: str) -> bool:
+    words = name.split("-")
+    return bool(rules.id_pattern.fullmatch(name)) and rules.excluded_words.isdisjoint(words)
