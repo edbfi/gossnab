@@ -11,13 +11,15 @@ lazy from collections.abc import Callable, Mapping
 
 import msgspec
 
-from gossnab.catalog.sections import AUTOMATIC, CODEX
+from gossnab.catalog.sections import AUTOMATIC, CODEX, PROVIDERS
+from gossnab.catalog.strict_json import trim
 from gossnab.config.settings import (
     AutomaticSection,
     Codex,
     CodexSection,
     Cpa,
     Log,
+    ManualModel,
     Secret,
     Sections,
     Server,
@@ -51,13 +53,15 @@ def load_settings(environ: Mapping[str, str]) -> Settings:
     storage = _table(tables, "storage")
     if "directory" not in storage:
         storage["directory"] = _state_directory(environ)
+    sections = _sections(_table(tables, "sections"))
     settings = Settings(
         server=_convert(tables, "server", Server, origins),
         storage=_convert(tables, "storage", Storage, origins),
         log=_convert(tables, "log", Log, origins),
         cpa=_convert(tables, "cpa", Cpa, origins) if tables["cpa"] else None,
         codex=_convert(tables, "codex", Codex, origins),
-        sections=_sections(_table(tables, "sections")),
+        sections=sections,
+        models=_models(tables.get("models", []), sections),
     )
     return _checked(settings, origins)
 
@@ -69,6 +73,10 @@ def _read(path: Path) -> dict[str, object]:
         raise SettingsError(f"{path}: {error.strerror}") from None
     except ValueError as error:  # includes TOMLDecodeError and UnicodeDecodeError
         raise SettingsError(f"{path}: {error}") from None
+
+
+def _is_array(value: object) -> TypeIs[list[object]]:
+    return isinstance(value, list)
 
 
 def _is_table(value: object) -> TypeIs[dict[str, object]]:
@@ -182,6 +190,46 @@ def _sections(tables: dict[str, object]) -> Sections:
             name: _convert(tables, name, CodexSection, {}, "sections.") for name in sorted(CODEX)
         },
     )
+
+
+def _models(items: object, sections: Sections) -> tuple[ManualModel, ...]:
+    if not _is_array(items):
+        raise SettingsError("models: must be a list of tables, each under [[models]]")
+    models: dict[tuple[str, str], ManualModel] = {}
+    for index, item in enumerate(items):
+        key = f"models[{index}]"
+        model = _convert({key: item}, key, ManualModel, {})
+        if problem := _model_problem(model, sections):
+            raise SettingsError(f"{key}.{problem}")
+        if (model.section, model.id) in models:
+            raise SettingsError(f"{key}.id: {model.id!r} is already in {model.section}")
+        models[model.section, model.id] = model
+    return tuple(models.values())
+
+
+def _model_problem(model: ManualModel, sections: Sections) -> str | None:
+    """Return the key and what is wrong with it (MAN-1 to MAN-3, MAN-6, MAN-7)."""
+    if model.section not in AUTOMATIC | CODEX:
+        return "section: Gossnab does not add models to this section"
+    if not model.id or model.id != trim(model.id):
+        return "id: must not be empty or have spaces around it"
+    if model.provider is None and model.entry is None:
+        return "from: either from or entry is required"
+    if model.provider is not None and model.entry is not None:
+        return "from: cannot be combined with entry"
+    if model.provider is not None and model.section in CODEX:
+        return "from: codex sections need entry, as public metadata does not cover them"
+    if model.provider is not None and model.provider not in PROVIDERS:
+        return f"from: must be one of {', '.join(PROVIDERS)}"
+    if model.entry is not None:
+        if model.entry.id is not None:
+            return "entry.id: belongs beside entry, not in it"
+        for limit in ("context_length", "max_completion_tokens"):
+            if getattr(model.entry, limit) is None:
+                return f"entry.{limit}: is required"
+    if model.id in {**sections.automatic, **sections.codex}[model.section].exclude:
+        return f"id: {model.id!r} is also in sections.{model.section}.exclude"
+    return None
 
 
 def _checked(settings: Settings, origins: Mapping[str, str]) -> Settings:

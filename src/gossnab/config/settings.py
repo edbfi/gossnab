@@ -6,7 +6,9 @@ from typing import Annotated, Literal, override
 lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
-from msgspec import Meta, Struct
+from msgspec import Meta, Struct, field
+
+from gossnab.catalog.general import Config, Entry, NativeCapabilities, Thinking
 
 RELEASED_AFTER = datetime.date(2026, 10, 1)
 
@@ -75,6 +77,41 @@ class Sections(Table, frozen=True, kw_only=True):
     codex: Mapping[str, CodexSection]
 
 
+# An operator's typing error must not go unnoticed, so these reject unknown fields at every level.
+class ManualThinking(Thinking, frozen=True, kw_only=True, forbid_unknown_fields=True):
+    pass
+
+
+class ManualCapabilities(NativeCapabilities, frozen=True, kw_only=True, forbid_unknown_fields=True):
+    pass
+
+
+class ManualConfig(Config, frozen=True, kw_only=True, forbid_unknown_fields=True):
+    pass
+
+
+type Limit = Annotated[int, Meta(ge=1, le=2**63 - 1)]
+
+
+class ManualEntry(Entry, frozen=True, kw_only=True, forbid_unknown_fields=True):
+    """An entry in the file. Both limits are set, and `id` is not: it stands beside it (MAN-3)."""
+
+    context_length: Limit | None = None
+    max_completion_tokens: Limit | None = None
+    thinking: ManualThinking | None = None
+    native_capabilities: ManualCapabilities | None = None
+    config: ManualConfig | None = None
+
+
+class ManualModel(Table, frozen=True, kw_only=True):
+    """Exactly one of `provider` and `entry` is set (MAN-1)."""
+
+    section: str
+    id: str
+    provider: str | None = field(default=None, name="from")
+    entry: ManualEntry | None = None
+
+
 class Settings(Table, frozen=True, kw_only=True):
     server: Server = Server()
     storage: Storage
@@ -82,3 +119,4 @@ class Settings(Table, frozen=True, kw_only=True):
     cpa: Cpa | None = None
     codex: Codex = Codex()
     sections: Sections
+    models: tuple[ManualModel, ...] = ()

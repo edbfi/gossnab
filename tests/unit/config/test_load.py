@@ -54,6 +54,8 @@ def test_cfg_1_environment_wins_over_file_over_defaults(config: Path) -> None:
         ("", {"GOSSNAB_CPA_KEY": "k"}, "cpa.url"),
         ("[sections.antigravity]", {}, "sections.antigravity"),
         ("[servr]", {}, "servr"),
+        ("models = 1", {}, "models"),
+        ("models = [1]", {}, r"models\[0\]"),
         ("[codex]\nclient_version = '1.2.3-beta'", {}, "codex.client_version"),
         ("", {"GOSSNAB_PORT": "70000"}, "GOSSNAB_PORT"),
         ("", {"GOSSNAB_PORT": "http"}, "GOSSNAB_PORT"),
@@ -66,6 +68,100 @@ def test_cfg_2_errors_name_the_key(
     _ = config.write_text(text)
     with pytest.raises(SettingsError, match=rf"^{key}: "):
         _ = load_settings({"GOSSNAB_CONFIG": str(config), **environ})
+
+
+LIMITS = "context_length = 9, max_completion_tokens = 5"
+
+
+def test_man_1_to_3_items_are_read(config: Path) -> None:
+    _ = config.write_text(
+        f"""
+        [[models]]
+        section = "vertex"
+        id = "gemini-example-5"
+        from = "google"
+        [[models]]
+        section = "codex-pro"
+        id = "gemini-example-5"
+        entry = {{ {LIMITS}, created = 7, thinking = {{ levels = ["low"], zero_allowed = true }},
+          supportedInputModalities = ["text"], native_capabilities = {{ web_search = true }},
+          config = {{ override_header = {{ X-Example = "1" }} }} }}
+        """
+    )
+    first, second = load_settings({"GOSSNAB_CONFIG": str(config)}).models
+    assert (first.section, first.id, first.provider) == ("vertex", "gemini-example-5", "google")
+    assert first.entry is None
+    entry = second.entry
+    assert entry is not None
+    assert (entry.context_length, entry.max_completion_tokens, entry.created) == (9, 5, 7)
+    assert entry.thinking is not None
+    assert (entry.thinking.levels, entry.thinking.zero_allowed) == (["low"], True)
+    assert entry.config is not None
+    assert entry.config.override_header == {"X-Example": "1"}
+
+
+@pytest.mark.parametrize(
+    ("item", "key"),
+    [
+        # MAN-1
+        ("id = 'x'\nfrom = 'google'", "section"),
+        ("section = 'gemini'\nfrom = 'google'", "id"),
+        ("section = 'gemini'\nid = ''\nfrom = 'google'", "id"),
+        ("section = 'gemini'\nid = 'x '\nfrom = 'google'", "id"),
+        ("section = 'gemini'\nid = 'x'", "from"),
+        (f"section = 'gemini'\nid = 'x'\nfrom = 'google'\nentry = {{ {LIMITS} }}", "from"),
+        ("section = 'gemini'\nid = 'x'\nfrom = 'google'\nextra = 1", "extra"),
+        ("section = 'gemini'\nid = 'used'\nfrom = 'google'", "id"),
+        # MAN-2
+        ("section = 'gemini'\nid = 'x'\nfrom = 'openai'", "from"),
+        # MAN-6
+        ("section = 'antigravity'\nid = 'x'\nfrom = 'google'", "section"),
+        ("section = 'codex-pro'\nid = 'x'\nfrom = 'google'", "from"),
+        # MAN-7
+        ("section = 'gemini'\nid = 'unwanted'\nfrom = 'google'", "id"),
+        (f"section = 'codex-pro'\nid = 'unwanted'\nentry = {{ {LIMITS} }}", "id"),
+    ],
+)
+def test_man_items_that_contradict_the_rules(config: Path, item: str, key: str) -> None:
+    _ = config.write_text(
+        f"""
+        [sections.gemini]
+        exclude = ["unwanted"]
+        [sections.codex-pro]
+        exclude = ["unwanted"]
+        [[models]]
+        section = "gemini"
+        id = "used"
+        from = "google"
+        [[models]]
+        {item}
+        """
+    )
+    with pytest.raises(SettingsError, match=rf"^models\[1\]\.{key}: "):
+        _ = load_settings({"GOSSNAB_CONFIG": str(config)})
+
+
+@pytest.mark.parametrize(
+    ("entry", "key"),
+    [
+        ("max_completion_tokens = 5", "context_length"),
+        ("context_length = 9", "max_completion_tokens"),
+        ("context_length = 0, max_completion_tokens = 5", "context_length"),
+        ("context_length = 9, max_completion_tokens = 5.0", "max_completion_tokens"),
+        (f"{LIMITS}, id = 'x'", "id"),
+        (f"{LIMITS}, contextLength = 9", "contextLength"),
+        (f"{LIMITS}, name = 1", "name"),
+        (f"{LIMITS}, created = 2026-12-01", "created"),
+        (f"{LIMITS}, thinking = {{ level = ['low'] }}", "thinking.level"),
+        (f"{LIMITS}, thinking = {{ min = '1' }}", "thinking.min"),
+        (f"{LIMITS}, native_capabilities = {{ search = true }}", "native_capabilities.search"),
+        (f"{LIMITS}, config = {{ header = 1 }}", "config.header"),
+    ],
+)
+def test_man_3_entry_fields(config: Path, entry: str, key: str) -> None:
+    _ = config.write_text(f"[[models]]\nsection = 'gemini'\nid = 'x'\nentry = {{ {entry} }}\n")
+    with pytest.raises(SettingsError, match=rf"^models\[0\]\.entry\.{key}: "):
+        _ = load_settings({"GOSSNAB_CONFIG": str(config)})
 
 
 def test_cfg_3_and_4_a_key_never_appears_in_messages(config: Path) -> None:
