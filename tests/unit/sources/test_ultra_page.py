@@ -25,9 +25,7 @@ OFFICIAL = {"gemini-official-1", "gemini-unlisted-1"}
         ("`` write `gemini-inner` ``", []),
     ],
 )
-def test_ult_1_confirms_whole_code_spans_that_are_google_ids(
-    text: str, confirmed: list[str]
-) -> None:
+def test_confirms_whole_code_spans_that_are_google_ids(text: str, confirmed: list[str]) -> None:
     page = f"# Models\n\n`gemini-official-1`\n\n{text}\n".encode()
     snapshot = read_ultra_page(page, OFFICIAL)
     assert snapshot.ids == tuple(sorted(["gemini-official-1", *confirmed]))
@@ -37,12 +35,12 @@ def test_ult_1_confirms_whole_code_spans_that_are_google_ids(
     "page",
     [b"", b"`gemini-other-1`", b"gemini-official-1", b"`gemini-official-1` \xff"],
 )
-def test_ult_2_rejects_a_page_without_an_official_id_or_not_in_utf_8(page: bytes) -> None:
+def test_rejects_a_page_without_an_official_id_or_not_in_utf_8(page: bytes) -> None:
     with pytest.raises(ValueError, match=r"official|utf-8"):
         _ = read_ultra_page(page, OFFICIAL)
 
 
-def test_ult_2_accepts_any_google_id_while_the_section_is_empty() -> None:
+def test_accepts_any_google_id_while_the_section_is_empty() -> None:
     assert read_ultra_page(b"`gemini-new-1`", ()).ids == ("gemini-new-1",)
     with pytest.raises(ValueError, match="official"):
         _ = read_ultra_page(b"nothing", ())

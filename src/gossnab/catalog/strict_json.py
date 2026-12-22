@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decodes official documents, refusing what CPA's decoder refuses or reads differently (SRC-7)."""
+"""Decodes official documents, refusing what CPA's decoder refuses or reads differently."""
 
 import json
 import re
@@ -9,7 +9,7 @@ lazy from collections.abc import Callable, Iterable
 
 import msgspec
 
-# CPA's limits for one document (3.1).
+# CPA's limits for one document.
 MAX_BYTES = 8 * 1024 * 1024
 MAX_DEPTH = 10_000
 # What Go's strings.TrimSpace removes.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Asks connected Codex accounts, through CPA, which models they have (8.3)."""
+"""Asks connected Codex accounts, through CPA, which models they have."""
 
 import asyncio
 from contextlib import suppress
@@ -16,7 +16,7 @@ lazy from gossnab.codex.accounts import Account, Listing
 lazy from gossnab.codex.templates import Template
 lazy from gossnab.cpa.client import Calls
 
-# Never derived from anything: CPA sends a real token to whatever address it is given (CDX-2).
+# Never derived from anything: CPA sends a real token to whatever address it is given.
 MODELS_URL = "https://chatgpt.com/backend-api/codex/models?client_version="
 CALL_SECONDS = 20.0
 PASS_SECONDS = 120.0
@@ -25,7 +25,7 @@ ANSWER_BYTES = 16 * MIB
 
 
 class Pass(Struct, frozen=True, kw_only=True):
-    """What one pass learned. It holds identifiers and is not kept (PRV-1)."""
+    """What one pass learned. It holds identifiers and is not kept."""
 
     listing: Listing
     # One for each account in the listing.
@@ -37,12 +37,12 @@ class Pass(Struct, frozen=True, kw_only=True):
 async def ask_accounts(calls: Calls, version: str) -> Pass:
     """Ask every account once; raise FetchError or ValueError if CPA does not list them."""
     end = asyncio.get_running_loop().time() + PASS_SECONDS
-    # Alone, so that a wrong key costs one failed login (KEY-5).
+    # Alone, so that a wrong key costs one failed login.
     answer = await calls.send("GET", "credentials", deadline=CALL_SECONDS, max_bytes=LISTING_BYTES)
     if answer.status != 200:
         raise FetchError(f"unexpected HTTP status {answer.status}")
     listing = await asyncio.to_thread(read_listing, answer.body)
-    # An account without an answer in time is incomplete (CDX-3).
+    # An account without an answer in time is incomplete.
     outcomes = [Outcome(plan=account.plan, answer=None) for account in listing.accounts]
     failures = dict.fromkeys(range(len(outcomes)), "no answer in time")
 

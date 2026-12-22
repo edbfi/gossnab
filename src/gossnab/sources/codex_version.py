@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Turns npm's record of the Codex client into its latest version (CDX-13)."""
+"""Turns npm's record of the Codex client into its latest version."""
 
 from typing import Annotated, Never
 
@@ -8,7 +8,7 @@ from msgspec import Meta, Struct
 
 
 class CodexVersion(Struct, frozen=True, kw_only=True):
-    # A preview is not what users run (CDX-14).
+    # A preview is not what users run.
     version: Annotated[str, Meta(pattern=r"^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}\Z")]
 
     @property

@@ -23,13 +23,13 @@ from gossnab.catalog.strict_json import MAX_BYTES, MAX_DEPTH, decode
         (b" " * MAX_BYTES + b"1", "8 MiB"),
     ],
 )
-def test_src_7_rejects(data: bytes, reason: str) -> None:
+def test_rejects(data: bytes, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
         _ = decode(data, number=str)
 
 
 @pytest.mark.parametrize(("start", "end"), [(b"[", b"]"), (b'{"a":', b"}")])
-def test_src_7_depth_ends_where_it_does_for_cpa(start: bytes, end: bytes) -> None:
+def test_depth_ends_where_it_does_for_cpa(start: bytes, end: bytes) -> None:
     def nested(depth: int) -> bytes:
         return start * depth + b'"]}[{\\"["' + end * depth
 

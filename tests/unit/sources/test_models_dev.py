@@ -47,7 +47,7 @@ def read_one(**changes: object) -> Record:
     return snapshot.providers["google"].records["example-1"]
 
 
-def test_met_1_reads_only_the_needed_providers() -> None:
+def test_reads_only_the_needed_providers() -> None:
     body = b'{"other": {"models": [' + DEEP + b"]}, " + document()[1:]
     snapshot = read_metadata(None, body, '"a"', NOW)
     assert snapshot.providers.keys() == set(PROVIDERS)
@@ -67,28 +67,28 @@ def test_met_1_reads_only_the_needed_providers() -> None:
         provider(*(model(f"example-{number}") for number in range(MAX_MODELS + 1))),
     ],
 )
-def test_met_2_holds_a_provider_until_it_recovers(broken: object) -> None:
+def test_holds_a_provider_until_it_recovers(broken: object) -> None:
     first = read_metadata(None, document(), '"a"', NOW)
     changed = document(google=broken, anthropic=provider(model("example-2")))
     held = read_metadata(first, changed, '"b"', NOW)
     assert held.providers["google"] == first.providers["google"]
     assert held.providers["anthropic"].records.keys() == {"example-2"}
     assert held.holds.keys() == {"google"}
-    assert held.validator is None  # OFF-6
+    assert held.validator is None
 
     still_held = read_metadata(held, document(google=[]), '"c"', LATER)
     assert still_held.holds["google"].since == NOW
     assert read_metadata(still_held, document(), '"a"', LATER) == first
 
 
-def test_met_2_a_provider_without_a_previous_copy_is_absent() -> None:
+def test_a_provider_without_a_previous_copy_is_absent() -> None:
     snapshot = read_metadata(None, document(google_vertex=None), '"a"', NOW)
     assert snapshot.providers.keys() == set(PROVIDERS) - {"google-vertex"}
     assert snapshot.holds.keys() == {"google-vertex"}
 
 
 @pytest.mark.parametrize("body", [b"", b"[]", b"{}", b'{"google": {"models": {}}}', DEEP])
-def test_met_2_rejects_a_document_without_a_usable_provider(body: bytes) -> None:
+def test_rejects_a_document_without_a_usable_provider(body: bytes) -> None:
     for previous in (None, read_metadata(None, document(), None, NOW)):
         with pytest.raises(ValueError):
             _ = read_metadata(previous, body, None, NOW)
@@ -122,7 +122,7 @@ def test_met_2_rejects_a_document_without_a_usable_provider(body: bytes) -> None
         {"reasoning_options": [{"type": "budget_tokens", "min": "1", "max": 2}]},
     ],
 )
-def test_met_3_met_5_skips_only_the_invalid_record(changes: dict[str, object]) -> None:
+def test_skips_only_the_invalid_record(changes: dict[str, object]) -> None:
     bad = model("bad") | changes
     google = read_metadata(
         None, document(google=provider(bad, model("good"))), None, NOW
@@ -134,7 +134,7 @@ def test_met_3_met_5_skips_only_the_invalid_record(changes: dict[str, object]) -
 
 
 @pytest.mark.parametrize("bad", [DEEP, b"null", b'"\xff"'])
-def test_met_3_survives_a_record_that_cannot_be_decoded(bad: bytes) -> None:
+def test_survives_a_record_that_cannot_be_decoded(bad: bytes) -> None:
     good = json.dumps(model()).encode()
     body = raw_document(b'{"bad": %b, "example-1": %b}' % (bad, good))
     anthropic = read_metadata(None, body, None, NOW).providers["anthropic"]
@@ -142,7 +142,7 @@ def test_met_3_survives_a_record_that_cannot_be_decoded(bad: bytes) -> None:
     assert [skipped.id for skipped in anthropic.skipped] == ["bad"]
 
 
-def test_met_3_invalid_records_do_not_count_towards_the_limit() -> None:
+def test_invalid_records_do_not_count_towards_the_limit() -> None:
     full = provider(
         *(model(f"example-{number}") for number in range(MAX_MODELS)), model("bad", name=1)
     )
@@ -150,14 +150,14 @@ def test_met_3_invalid_records_do_not_count_towards_the_limit() -> None:
     assert len(google.records) == MAX_MODELS
 
 
-def test_met_4_the_key_must_equal_the_id() -> None:
+def test_the_key_must_equal_the_id() -> None:
     models = {"other": model(), "example-2": model("example-2")}
     google = read_metadata(None, document(google={"models": models}), None, NOW).providers["google"]
     assert google.records.keys() == {"example-2"}
     assert [skipped.id for skipped in google.skipped] == ["other"]
 
 
-def test_met_5_reads_every_field() -> None:
+def test_reads_every_field() -> None:
     options = [
         {"type": "new", "values": 1},
         {"type": "effort", "values": ["high", "low"], "extra": 1},
@@ -188,26 +188,26 @@ def test_met_5_reads_every_field() -> None:
         *({"min": 5, "max": 1}, {"min": -1, "max": 1}),
     ],
 )
-def test_met_5_a_budget_needs_both_bounds(bounds: dict[str, object]) -> None:
+def test_a_budget_needs_both_bounds(bounds: dict[str, object]) -> None:
     option = {"type": "budget_tokens"} | bounds
     assert read_one(reasoning_options=[option]) == read_one()
 
 
-def test_met_6_an_older_extraction_has_no_validator() -> None:
+def test_an_older_extraction_has_no_validator() -> None:
     snapshot = read_metadata(None, document(), '"a"', NOW)
     older = structs.replace(snapshot, extraction=snapshot.extraction - 1)
     assert older.validator is None
     assert read_metadata(older, document(), '"a"', LATER) == snapshot
 
 
-def test_src_7_the_last_of_duplicate_keys_counts() -> None:
+def test_the_last_of_duplicate_keys_counts() -> None:
     record = json.dumps(model()).encode()
     twice = b'{"example-1": 1, "example-1": {"name": 1, %b}' % record[1:]
     snapshot = read_metadata(None, raw_document(twice), None, NOW)
     assert snapshot.providers["anthropic"].records == {"example-1": read_one()}
 
 
-def test_met_6_the_snapshot_survives_a_restart() -> None:
+def test_the_snapshot_survives_a_restart() -> None:
     first = read_metadata(
         None, document(google=provider(model(), model("bad", name=1))), '"a"', NOW
     )

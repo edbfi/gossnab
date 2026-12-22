@@ -81,13 +81,13 @@ def get(
     ],
     ids=["connecting", "headers", "body"],
 )
-def test_src_1_deadline_covers_everything(scheme: str, pieces: Iterable[bytes]) -> None:
+def test_deadline_covers_everything(scheme: str, pieces: Iterable[bytes]) -> None:
     with pytest.raises(FetchError, match=r"within 0\.2 seconds"):
         _ = get(pieces, scheme=scheme, deadline=0.2)
 
 
 @pytest.mark.parametrize("compressed", [False, True])
-def test_src_1_cap_counts_decompressed_bytes(compressed: bool) -> None:
+def test_cap_counts_decompressed_bytes(compressed: bool) -> None:
     body = bytes(5000)
     raw = answer(gzip.compress(body), GZIP) if compressed else answer(body)
     result, _ = get([raw], max_bytes=5000)
@@ -96,7 +96,7 @@ def test_src_1_cap_counts_decompressed_bytes(compressed: bool) -> None:
         _ = get([raw], max_bytes=4999)
 
 
-def test_src_1_a_decompression_bomb_is_stopped_early() -> None:
+def test_a_decompression_bomb_is_stopped_early() -> None:
     raw = answer(gzip.compress(bytes(64 * MIB), compresslevel=1), GZIP)
     tracemalloc.start()
     try:
@@ -109,7 +109,7 @@ def test_src_1_a_decompression_bomb_is_stopped_early() -> None:
 
 
 @pytest.mark.parametrize("headers", [["Content-Encoding: gzip, gzip"], [GZIP, GZIP]])
-def test_src_1_stacked_encodings_are_not_passed_on_undecoded(headers: list[str]) -> None:
+def test_stacked_encodings_are_not_passed_on_undecoded(headers: list[str]) -> None:
     with pytest.raises(FetchError, match="unsupported content encoding"):
         _ = get([answer(gzip.compress(gzip.compress(b"{}")), *headers)])
 
@@ -124,12 +124,12 @@ def test_src_1_stacked_encodings_are_not_passed_on_undecoded(headers: list[str])
     ],
     ids=["cut", "trailing", "empty", "short"],
 )
-def test_src_5_an_incomplete_document_is_an_error(raw: bytes) -> None:
+def test_an_incomplete_document_is_an_error(raw: bytes) -> None:
     with pytest.raises(FetchError, match="damaged or incomplete"):
         _ = get([raw])
 
 
-def test_src_2_redirects_are_not_followed() -> None:
+def test_redirects_are_not_followed() -> None:
     async def run() -> int:
         redirect = answer(b"", "Location: /elsewhere", status="302 Found")
         async with (
@@ -143,13 +143,13 @@ def test_src_2_redirects_are_not_followed() -> None:
     assert asyncio.run(run()) == 1
 
 
-def test_src_3_the_validator_is_sent_and_304_means_not_modified() -> None:
+def test_the_validator_is_sent_and_304_means_not_modified() -> None:
     result, [request] = get([answer(status="304 Not Modified")], etag='W/"a"')
     assert result is None
     assert request["If-None-Match"] == 'W/"a"'
 
 
-def test_src_3_304_without_a_validator_is_an_error() -> None:
+def test_304_without_a_validator_is_an_error() -> None:
     with pytest.raises(FetchError, match="304"):
         _ = get([answer(status="304 Not Modified")])
 
@@ -163,18 +163,18 @@ def test_src_3_304_without_a_validator_is_an_error() -> None:
         ('ETag: "\xe9"', None),  # could be neither stored nor sent back
     ],
 )
-def test_src_3_returns_a_usable_etag(header: str, expected: str | None) -> None:
+def test_returns_a_usable_etag(header: str, expected: str | None) -> None:
     result, _ = get([answer(b"{}", header)])
     assert result == Download(body=b"{}", etag=expected)
 
 
-def test_src_4_failures_carry_retry_after() -> None:
+def test_failures_carry_retry_after() -> None:
     with pytest.raises(FetchError) as error:
         _ = get([answer(b"", "Retry-After: 120", status="429 Too Many Requests")])
     assert error.value.retry_after == 120
 
 
-def test_src_6_requests_identify_only_the_software(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_requests_identify_only_the_software(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")  # would fail if it were used
     monkeypatch.delenv("no_proxy", raising=False)
     monkeypatch.delenv("NO_PROXY", raising=False)
@@ -209,13 +209,13 @@ def test_src_6_requests_identify_only_the_software(monkeypatch: pytest.MonkeyPat
     ],
     ids=["status", "encoding", "protocol", "chunks", "header"],
 )
-def test_12_1_failures_do_not_quote_the_answer(raw: bytes) -> None:
+def test_failures_do_not_quote_the_answer(raw: bytes) -> None:
     with pytest.raises(FetchError, match=r".") as error:
         _ = get([raw])
     assert "hunter2" not in str(error.value)
 
 
-def test_12_1_connection_failures_do_not_quote_the_url() -> None:
+def test_connection_failures_do_not_quote_the_url() -> None:
     async def run() -> None:
         async with open_session() as session:
             url = "http://user:hunter2@127.0.0.1:1/"
@@ -263,19 +263,19 @@ def test_appendix_a_requests_are_authorised(body: bytes | None) -> None:
 
 
 @pytest.mark.parametrize("status", ["302 Found", "307 Temporary Redirect"])
-def test_12_1_a_redirect_does_not_carry_the_key_elsewhere(status: str) -> None:
+def test_a_redirect_does_not_carry_the_key_elsewhere(status: str) -> None:
     redirect = answer(b"", "Location: /elsewhere", status=status)
     result, requests = post(redirect, answer(b"{}"))
     assert result == f"unexpected HTTP status {status[:3]}"
     assert len(requests) == 1
 
 
-def test_src_8_answers_are_capped() -> None:
+def test_answers_are_capped() -> None:
     result, _ = post(answer(bytes(101)))
     assert result == "larger than 100 bytes"
 
 
-def test_key_1_the_status_counts_even_if_the_body_is_damaged() -> None:
+def test_the_status_counts_even_if_the_body_is_damaged() -> None:
     seen: list[int] = []
     result, _ = post(answer(b"x", GZIP, status="401 Unauthorized"), check=seen.append)
     assert seen == [401]

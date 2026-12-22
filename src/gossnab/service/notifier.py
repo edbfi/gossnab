@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides when to ask CPA for a reload (NTF-1, NTF-2, NTF-4)."""
+"""Decides when to ask CPA for a reload."""
 
 import asyncio
 import logging
@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class Notifier:
-    """`ready` tells whether what is published includes the first poll of every source (5.2)."""
+    """`ready` tells whether what is published includes the first poll of every source."""
 
     def __init__(
         self,
@@ -83,7 +83,7 @@ class Notifier:
             return
         if self.result.problem == "cpa_unreachable":
             logger.warning("CPA has not reloaded: %s", self.result.error)
-            if not self._news:  # a newer publication has its own times (NTF-4)
+            if not self._news:  # a newer publication has its own times
                 self._due = self._clock.monotonic() + RETRIES[min(self._failures, len(RETRIES) - 1)]
                 self._failures += 1
             return

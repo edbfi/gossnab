@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Sends one request within fixed bounds (SRC-1 to SRC-3, SRC-6, SRC-8)."""
+"""Sends one request within fixed bounds."""
 
 import asyncio
 import re

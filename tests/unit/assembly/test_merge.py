@@ -18,7 +18,7 @@ NEW = Raw(b'{"id":"new"}')
         (None, b'[{"id":"new"}]'),
     ],
 )
-def test_mrg_1_additions_follow_the_official_entries(official: bytes | None, merged: bytes) -> None:
+def test_additions_follow_the_official_entries(official: bytes | None, merged: bytes) -> None:
     other = {"kimi": Raw(b'[ { "id":"k" } ]')}
     sections = other if official is None else {"claude": Raw(official), **other}
     result = append(sections, {"claude": [NEW], "gemini": []})

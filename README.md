@@ -38,6 +38,40 @@ models:
 
 CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why. `uv run gossnab check` prints the same without starting the service, except for Codex models. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
+## How it works
+
+Gossnab copies the official catalogs and adds what they lack. Here, `gemini-5` and `gpt-7` are already out, but not official yet:
+
+```mermaid
+flowchart LR
+    official["<b>Official catalogs</b><br/>gemini-4<br/>gpt-6"]
+    metadata["<b>models.dev</b><br/>gemini-4<br/>gemini-5"]
+    accounts["<b>Codex accounts</b><br/>gpt-6<br/>gpt-7"]
+
+    subgraph gossnab["Gossnab"]
+        missing{"Official<br/>already?"}
+        checks{"Data complete<br/>and certain?"}
+        served["<b>Served catalogs</b><br/>gemini-4<br/>gpt-6<br/>+ gemini-5<br/>+ gpt-7"]
+    end
+
+    skipped["Nothing to add"]
+    reported["Left out,<br/>reason in /status"]
+    cpa["<b>CLIProxyAPI</b>"]
+
+    official -- "unchanged" --> served
+    metadata --> missing
+    accounts --> missing
+    missing -- "yes" --> skipped
+    missing -- "no" --> checks
+    checks -- "no" --> reported
+    checks -- "yes" --> served
+    served --> cpa
+```
+
+- **Official wins.** Once a model's official entry arrives, Gossnab drops its own.
+- **Codex models depend on your plan,** so they are added only if your own accounts have them. This needs a [management key](#with-a-management-key).
+- **Failures are harmless.** If a source is down, Gossnab serves what it had. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
+
 ## With a management key
 
 Gossnab works without any key. With access to CLIProxyAPI's management API it also adds new **Codex** models, and changes arrive within seconds instead of hours:

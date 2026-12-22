@@ -23,11 +23,11 @@ class UnusedManual(Struct, frozen=True, kw_only=True):
 
 
 class Selection(Struct, frozen=True, kw_only=True):
-    # By section, in the order in which they follow the official entries (MRG-1).
+    # By section, in the order in which they follow the official entries.
     additions: Mapping[str, tuple[Addition, ...]]
     rejections: Mapping[str, tuple[Rejection, ...]]
     unused_manual: tuple[UnusedManual, ...]
-    # When a release date in the future changes the result without new input (ARC-2).
+    # When a release date in the future changes the result without new input.
     next_release: datetime | None
 
 
@@ -44,7 +44,7 @@ def select_additions(
     """Select from accepted sections, and from records by provider and ID.
 
     `skipped` has each provider's invalid records, by ID with their release date. `confirmed` has the IDs on
-    Google's Ultra page, or is None without a usable list (ULT-4).
+    Google's Ultra page, or is None without a usable list.
     """
     entries = official_entries(official)
     additions: dict[str, dict[str, Addition]] = {name: {} for name in SECTIONS}

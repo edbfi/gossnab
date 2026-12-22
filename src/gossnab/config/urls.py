@@ -45,7 +45,7 @@ def check_http_url(url: str) -> SplitResult:
 
 
 def check_cpa_url(url: str) -> str:
-    """Return the URL without a trailing slash if it may receive the management key (CFG-5)."""
+    """Return the URL without a trailing slash if it may receive the management key."""
     parts = check_http_url(url)
     if "?" in url or "#" in url:
         raise ValueError("must not contain a query or a fragment")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Keeps the snapshot of one source up to date (6.1)."""
+"""Keeps the snapshot of one source up to date."""
 
 import asyncio
 import logging

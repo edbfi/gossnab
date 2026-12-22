@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The general catalog: its sections and CPA's rules for them (3.2)."""
+"""The general catalog: its sections and CPA's rules for them."""
 
 from typing import Annotated
 lazy from collections.abc import Mapping
@@ -67,7 +67,7 @@ NESTED = {"thinking": Thinking, "native_capabilities": NativeCapabilities, "conf
 
 
 def split(data: bytes) -> dict[str, Raw]:
-    """Return every section's exact bytes in document order, or raise ValueError (SRC-7, OFF-1)."""
+    """Return every section's exact bytes in document order, or raise ValueError."""
     _ = decode(data, number=str)
     sections = msgspec.json.decode(data, type=dict[str, Raw])
     check_spelling(sections, DECODED)

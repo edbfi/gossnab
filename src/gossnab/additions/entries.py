@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Builds the entry for an added model (7.4)."""
+"""Builds the entry for an added model."""
 
 from datetime import UTC, date, datetime, time
 from typing import Literal, cast
@@ -19,7 +19,7 @@ type Official = Mapping[str, Mapping[str, Entry]]
 
 
 class Addition(Struct, frozen=True, kw_only=True):
-    """One generated entry, and where it came from (BLD-3)."""
+    """One generated entry, and where it came from."""
 
     id: str
     entry: Raw
@@ -96,7 +96,7 @@ def fields(struct: Struct) -> dict[str, object]:
 
 
 def encode(entry: Entry) -> Raw:
-    """Encode the entry in the order of its fields, without absent ones (BLD-1, MRG-2)."""
+    """Encode the entry in the order of its fields, without absent ones."""
     return Raw(msgspec.json.encode(_present(entry)))
 
 

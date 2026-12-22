@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Checks that a real CPA accepts Gossnab's catalogs and lists the added models (CI-5)."""
+"""Checks that a real CPA accepts Gossnab's catalogs and lists the added models."""
 
 import json
 import os
@@ -68,7 +68,7 @@ def wait_for_metadata() -> None:
     while True:
         sources = cast("dict[str, dict[str, object]]", request(f"{GOSSNAB}/status")["sources"])
         if sources["models-dev"]["state"] == "ok":
-            time.sleep(3)  # the build waits 2 seconds for more changes (ARC-2)
+            time.sleep(3)  # the build waits 2 seconds for more changes
             return
         assert time.monotonic() < deadline, f"models.dev: {sources['models-dev']}"
         time.sleep(0.5)

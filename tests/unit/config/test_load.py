@@ -14,7 +14,7 @@ def config(tmp_path: Path) -> Path:
     return tmp_path / "gossnab.toml"
 
 
-def test_cfg_1_environment_wins_over_file_over_defaults(config: Path) -> None:
+def test_environment_wins_over_file_over_defaults(config: Path) -> None:
     _ = config.write_text('[server]\nhost = "::1"\nport = 1\n[codex]\nenabled = true\n')
     settings = load_settings(
         {
@@ -62,9 +62,7 @@ def test_cfg_1_environment_wins_over_file_over_defaults(config: Path) -> None:
         ("", {"GOSSNAB_CODEX_ENABLED": "maybe"}, "GOSSNAB_CODEX_ENABLED"),
     ],
 )
-def test_cfg_2_errors_name_the_key(
-    config: Path, text: str, environ: dict[str, str], key: str
-) -> None:
+def test_errors_name_the_key(config: Path, text: str, environ: dict[str, str], key: str) -> None:
     _ = config.write_text(text)
     with pytest.raises(SettingsError, match=rf"^{key}: "):
         _ = load_settings({"GOSSNAB_CONFIG": str(config), **environ})
@@ -73,7 +71,7 @@ def test_cfg_2_errors_name_the_key(
 LIMITS = "context_length = 9, max_completion_tokens = 5"
 
 
-def test_man_1_to_3_items_are_read(config: Path) -> None:
+def test_items_are_read(config: Path) -> None:
     _ = config.write_text(
         f"""
         [[models]]
@@ -103,7 +101,6 @@ def test_man_1_to_3_items_are_read(config: Path) -> None:
 @pytest.mark.parametrize(
     ("item", "key"),
     [
-        # MAN-1
         ("id = 'x'\nfrom = 'google'", "section"),
         ("section = 'gemini'\nfrom = 'google'", "id"),
         ("section = 'gemini'\nid = ''\nfrom = 'google'", "id"),
@@ -112,12 +109,9 @@ def test_man_1_to_3_items_are_read(config: Path) -> None:
         (f"section = 'gemini'\nid = 'x'\nfrom = 'google'\nentry = {{ {LIMITS} }}", "from"),
         ("section = 'gemini'\nid = 'x'\nfrom = 'google'\nextra = 1", "extra"),
         ("section = 'gemini'\nid = 'used'\nfrom = 'google'", "id"),
-        # MAN-2
         ("section = 'gemini'\nid = 'x'\nfrom = 'openai'", "from"),
-        # MAN-6
         ("section = 'antigravity'\nid = 'x'\nfrom = 'google'", "section"),
         ("section = 'codex-pro'\nid = 'x'\nfrom = 'google'", "from"),
-        # MAN-7
         ("section = 'gemini'\nid = 'unwanted'\nfrom = 'google'", "id"),
         (f"section = 'codex-pro'\nid = 'unwanted'\nentry = {{ {LIMITS} }}", "id"),
     ],
@@ -158,13 +152,13 @@ def test_man_items_that_contradict_the_rules(config: Path, item: str, key: str) 
         (f"{LIMITS}, config = {{ header = 1 }}", "config.header"),
     ],
 )
-def test_man_3_entry_fields(config: Path, entry: str, key: str) -> None:
+def test_entry_fields(config: Path, entry: str, key: str) -> None:
     _ = config.write_text(f"[[models]]\nsection = 'gemini'\nid = 'x'\nentry = {{ {entry} }}\n")
     with pytest.raises(SettingsError, match=rf"^models\[0\]\.entry\.{key}: "):
         _ = load_settings({"GOSSNAB_CONFIG": str(config)})
 
 
-def test_cfg_3_and_4_a_key_never_appears_in_messages(config: Path) -> None:
+def test_a_key_never_appears_in_messages(config: Path) -> None:
     _ = config.write_text(f'[cpa]\nurl = "{URL}"\nkey = "hunter2"')
     with pytest.raises(SettingsError) as error:
         _ = load_settings({"GOSSNAB_CONFIG": str(config)})
@@ -189,13 +183,13 @@ def test_cfg_3_and_4_a_key_never_appears_in_messages(config: Path) -> None:
         {"GOSSNAB_CONFIG": ""},
     ],
 )
-def test_cfg_3_and_4_unusable_values(environ: dict[str, str]) -> None:
+def test_unusable_values(environ: dict[str, str]) -> None:
     with pytest.raises(SettingsError):
         _ = load_settings(environ)
 
 
 @pytest.mark.parametrize("state_home", ["", "relative", None])
-def test_cfg_8_default_directory(state_home: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_default_directory(state_home: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("HOME", "/home/someone")
     environ = {} if state_home is None else {"XDG_STATE_HOME": state_home}
     assert load_settings(environ).storage.directory == Path("/home/someone/.local/state/gossnab")

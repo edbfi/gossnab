@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Rebuilds recent official entries from models.dev and reports the differences (CI-5)."""
+"""Rebuilds recent official entries from models.dev and reports the differences."""
 
 import asyncio
 import os
@@ -74,7 +74,7 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
                     continue
                 guaranteed = field in GUARANTEED.get(name, set())
                 broken = broken or guaranteed
-                mark = " **(7.1)**" if guaranteed else ""
+                mark = " **(should agree)**" if guaranteed else ""
                 rows.append(f"| {name} | {record.id} | {field}{mark} | {theirs} | {ours[field]} |")
     lines = [
         f"## {len(rows)} differences in {count} official entries released since {SINCE}",

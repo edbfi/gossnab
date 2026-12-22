@@ -12,7 +12,7 @@ IDS = [str(path.relative_to(ROOT)) for path in MODULES]
 MAX_LINES = 500
 VAGUE_NAMES = {"base", "common", "core", "helpers", "lib", "misc", "shared", "utils"}
 
-# A package may import itself and packages in earlier rows (STR-4).
+# A package may import itself and packages in earlier rows.
 LAYERS = [
     {"catalog"},
     {"config"},
@@ -86,16 +86,16 @@ def test_module_follows_the_structure(path: Path) -> None:
     package = package_of(path)
     body = ast.parse(text).body
 
-    assert ast.get_docstring(ast.parse(text)), "STR-1: state the module's one responsibility"
-    assert not VAGUE_NAMES & {part.removesuffix(".py") for part in parts}, "STR-2: vague name"
-    assert len(text.splitlines()) <= MAX_LINES, "STR-3: split this module by responsibility"
-    assert len(parts) <= 2, "STR-5: packages are one level deep"
+    assert ast.get_docstring(ast.parse(text)), "state the module's one responsibility"
+    assert not VAGUE_NAMES & {part.removesuffix(".py") for part in parts}, "vague name"
+    assert len(text.splitlines()) <= MAX_LINES, "split this module by responsibility"
+    assert len(parts) <= 2, "packages are one level deep"
     if path.name == "__init__.py":
-        assert len(body) == 1, "STR-6: __init__.py holds only a docstring"
+        assert len(body) == 1, "__init__.py holds only a docstring"
     if len(parts) == 1:
-        assert path.name in {"__init__.py", "__main__.py"}, "STR-5: put it in a package"
+        assert path.name in {"__init__.py", "__main__.py"}, "put it in a package"
     else:
-        assert package in RANK, f"STR-4: give package {package!r} a place in LAYERS"
+        assert package in RANK, f"give package {package!r} a place in LAYERS"
 
     # __main__.py is the entry point and may import any package, but no framework.
     rank = RANK.get(package, len(LAYERS))
@@ -103,13 +103,13 @@ def test_module_follows_the_structure(path: Path) -> None:
         top, _, rest = name.partition(".")
         if top == "gossnab":
             target = rest.split(".")[0]
-            assert target in RANK, f"STR-4: import {name} from the module that defines it"
+            assert target in RANK, f"import {name} from the module that defines it"
             allowed = target == package or RANK[target] < rank
-            assert allowed, f"STR-4: {package} must not import {target}"
+            assert allowed, f"{package} must not import {target}"
             if package in PURE and target == "config":
-                assert is_within(rest, "config.settings"), "STR-4: only the settings types"
-        assert FRAMEWORK_OWNER.get(top, package) == package, f"STR-7: {top} outside its package"
+                assert is_within(rest, "config.settings"), "only the settings types"
+        assert FRAMEWORK_OWNER.get(top, package) == package, f"{top} outside its package"
         for module in forbidden_io(path):
             # `import urllib` gives access to urllib.request too.
             reaches = is_within(name, module) or is_within(module, name)
-            assert not reaches, f"STR-4: no I/O in this module ({module})"
+            assert not reaches, f"no I/O in this module ({module})"

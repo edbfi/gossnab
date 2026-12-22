@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Serves the two catalogs (WEB-1, WEB-2)."""
+"""Serves the two catalogs."""
 
 lazy from collections.abc import Callable
 
@@ -23,7 +23,7 @@ def _handler(path: str, current: Callable[[], Document | None]) -> HTTPRouteHand
     def catalog() -> Response[bytes]:
         document = current()
         if document is None:
-            # CPA keeps what it has. An incomplete catalog would make it drop models (5.2).
+            # CPA keeps what it has. An incomplete catalog would make it drop models.
             return Response(
                 b'{"detail":"no catalog yet"}', status_code=503, media_type="application/json"
             )

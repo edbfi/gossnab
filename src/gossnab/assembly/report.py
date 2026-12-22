@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Explains which models were added and why others were not (10.2)."""
+"""Explains which models were added and why others were not."""
 
 from typing import Literal
 lazy from collections.abc import Mapping
@@ -14,7 +14,7 @@ lazy from gossnab.config.settings import AutomaticSection
 
 
 class Faulty(Struct, frozen=True, kw_only=True):
-    """An addition whose entry CPA would reject (MRG-4)."""
+    """An addition whose entry CPA would reject."""
 
     section: str
     addition: Addition
@@ -41,7 +41,7 @@ class LeftOut(Struct, frozen=True, kw_only=True):
     """A model that is not added. Manual ones are always listed."""
 
     section: str
-    # None if even the name could tell something about an account (CDX-16).
+    # None if even the name could tell something about an account.
     id: str | None
     origin: Literal["metadata", "manual", "codex"]
     reason: str

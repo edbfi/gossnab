@@ -38,7 +38,7 @@ class SettingsError(Exception):
 
 
 def load_settings(environ: Mapping[str, str]) -> Settings:
-    """Apply the environment over the file over the defaults (CFG-1)."""
+    """Apply the environment over the file over the defaults."""
     path = environ.get(CONFIG_VARIABLE)
     if path == "":
         raise SettingsError(f"{CONFIG_VARIABLE}: must not be empty")
@@ -137,7 +137,7 @@ def _decode(target: type, value: object) -> object:
 
 
 def _state_directory(environ: Mapping[str, str]) -> str:
-    """Follow the XDG rules, which ignore a relative path (CFG-8)."""
+    """Follow the XDG rules, which ignore a relative path."""
     configured = Path(environ.get("XDG_STATE_HOME", ""))
     if configured.is_absolute():
         return str(configured / "gossnab")
@@ -202,7 +202,7 @@ def _models(items: object, sections: Sections) -> tuple[ManualModel, ...]:
 
 
 def _model_problem(model: ManualModel, sections: Sections) -> str | None:
-    """Return the key and what is wrong with it (MAN-1 to MAN-3, MAN-6, MAN-7)."""
+    """Return the key and what is wrong with it."""
     if model.section not in AUTOMATIC | CODEX:
         return "section: Gossnab does not add models to this section"
     if not model.id or model.id != trim(model.id):

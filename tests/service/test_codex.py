@@ -40,7 +40,7 @@ def with_accounts(directory: Path, test: Callable[[World, FakeCpa], Awaitable[No
     with_cpa(directory, prepared)
 
 
-def test_8_3_and_8_5_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
+def test_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
         assert await world.ask() == 3600
@@ -67,7 +67,7 @@ def test_8_3_and_8_5_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
     with_accounts(tmp_path, test)
 
 
-def test_examples_8_to_10_all_accounts_of_a_tier_decide(tmp_path: Path) -> None:
+def test_all_accounts_of_a_tier_decide(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         anna, bob = Account("anna", "plus", template(NEW)), Account("bob", "plus")
         cpa.accounts = [anna, bob]
@@ -80,7 +80,7 @@ def test_examples_8_to_10_all_accounts_of_a_tier_decide(tmp_path: Path) -> None:
         _ = await world.ask(60)
         assert NEW in world.served("codex-plus")
         assert current_problems(world.service) == ["codex_incomplete"]
-        # A restart during the outage changes nothing (example 10).
+        # A restart during the outage changes nothing.
         async with world.restart().running():
             assert NEW in world.served("codex-plus")
         _ = await world.check(0)
@@ -93,7 +93,7 @@ def test_examples_8_to_10_all_accounts_of_a_tier_decide(tmp_path: Path) -> None:
     with_accounts(tmp_path, test)
 
 
-def test_examples_11_and_12_a_rejected_key_stops_passes_and_evidence_expires(
+def test_a_rejected_key_stops_passes_and_evidence_expires(
     tmp_path: Path,
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -106,7 +106,7 @@ def test_examples_11_and_12_a_rejected_key_stops_passes_and_evidence_expires(
         assert await world.notify() >= 0
         assert cpa.requests == [LISTING]
         assert NEW in world.served("codex-plus")
-        # Only the deadline makes this build happen (ARC-2).
+        # Only the deadline makes this build happen.
         world.now = world.now.replace(day=world.now.day + 1)
         _ = await world.service.builder.step()
         assert NEW not in world.served("codex-plus")
@@ -114,7 +114,7 @@ def test_examples_11_and_12_a_rejected_key_stops_passes_and_evidence_expires(
     with_accounts(tmp_path, test)
 
 
-def test_examples_18_and_19_official_documents_take_over(tmp_path: Path) -> None:
+def test_official_documents_take_over(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [
             Account("anna", "plus", template(NEW)),
@@ -134,7 +134,7 @@ def test_examples_18_and_19_official_documents_take_over(tmp_path: Path) -> None
     with_accounts(tmp_path, test)
 
 
-def test_cdx_23_an_invalid_client_catalog_costs_all_codex_additions(tmp_path: Path) -> None:
+def test_an_invalid_client_catalog_costs_all_codex_additions(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
         with patch("gossnab.assembly.build.check_client_catalog", side_effect=ValueError):
@@ -146,7 +146,7 @@ def test_cdx_23_an_invalid_client_catalog_costs_all_codex_additions(tmp_path: Pa
     with_accounts(tmp_path, test)
 
 
-def test_arc_2_a_fallback_build_is_repeated_when_a_tier_expires(tmp_path: Path) -> None:
+def test_a_fallback_build_is_repeated_when_a_tier_expires(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         world.now += timedelta(hours=2)
         cpa.accounts = [Account("anna", "plus", template(NEW))]
@@ -163,7 +163,7 @@ def test_arc_2_a_fallback_build_is_repeated_when_a_tier_expires(tmp_path: Path) 
     with_accounts(tmp_path, test)
 
 
-def test_cdx_9_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
+def test_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
     tmp_path: Path,
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -182,7 +182,7 @@ def test_cdx_9_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
     with_accounts(tmp_path, test)
 
 
-def test_cdx_13_the_last_version_from_npm_survives_a_restart(tmp_path: Path) -> None:
+def test_the_last_version_from_npm_survives_a_restart(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]
         _ = await world.ask()
@@ -195,13 +195,13 @@ def test_cdx_13_the_last_version_from_npm_survives_a_restart(tmp_path: Path) -> 
     with_accounts(tmp_path, test)
 
 
-def test_cdx_13_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Path) -> None:
+def test_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]
         world.fake.documents["/primary/codex-version"] = b'{"x": ' + b"[" * 500_000
         _ = world.restart()
         _ = await world.check()
-        # The first pass goes ahead without it (CDX-17), with the version a template needs.
+        # The first pass goes ahead without it, with the version a template needs.
         _ = await world.ask()
         assert str(cpa.relayed[0]["url"]).endswith("=1.0.0")
         status = TestClient(create_app(world.service)).get("/status")
@@ -216,7 +216,7 @@ def test_cdx_13_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Pat
     with_accounts(tmp_path, test)
 
 
-def test_man_4_a_manual_model_replaces_the_confirmed_one(tmp_path: Path) -> None:
+def test_a_manual_model_replaces_the_confirmed_one(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
         world.configuration += (
@@ -227,13 +227,13 @@ def test_man_4_a_manual_model_replaces_the_confirmed_one(tmp_path: Path) -> None
         _ = await world.check()
         _ = await world.ask()
         assert world.served("codex-plus") == ["model-a", "model-b", NEW]
-        # Without a selected addition the template is not published (CDX-22).
+        # Without a selected addition the template is not published.
         assert world.templates() == ["gpt-official"]
 
     with_accounts(tmp_path, test)
 
 
-def test_cdx_1_and_16_problems_are_named_without_naming_accounts(tmp_path: Path) -> None:
+def test_problems_are_named_without_naming_accounts(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         revealing = template(NEW, description="Made for anna@example.org")
         cpa.accounts = [Account("anna", "plus", revealing), Account("bob", None)]
@@ -244,7 +244,7 @@ def test_cdx_1_and_16_problems_are_named_without_naming_accounts(tmp_path: Path)
     with_accounts(tmp_path, test)
 
 
-def test_cdx_10_a_failed_listing_keeps_the_evidence(tmp_path: Path) -> None:
+def test_a_failed_listing_keeps_the_evidence(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
         _ = await world.ask()
@@ -256,7 +256,7 @@ def test_cdx_10_a_failed_listing_keeps_the_evidence(tmp_path: Path) -> None:
     with_accounts(tmp_path, test)
 
 
-def test_cdx_17_the_first_pass_waits_for_its_sources(tmp_path: Path) -> None:
+def test_the_first_pass_waits_for_its_sources(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         _ = world.restart()
         assert await world.ask() < 60
@@ -265,7 +265,7 @@ def test_cdx_17_the_first_pass_waits_for_its_sources(tmp_path: Path) -> None:
     with_cpa(tmp_path, test)
 
 
-def test_prv_1_nothing_names_an_account(
+def test_nothing_names_an_account(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.DEBUG)
@@ -289,7 +289,7 @@ def test_prv_1_nothing_names_an_account(
         ]
         shown += [path.read_text() for path in map(Path, os.scandir(tmp_path))]
         assert any(NEW in text for text in shown)
-        assert "status 401" in caplog.text  # why the account is incomplete (CDX-4)
+        assert "status 401" in caplog.text  # why the account is incomplete
         for name in ("anna", "carla"):
             assert not [text for text in shown if name in text]
 
@@ -297,7 +297,7 @@ def test_prv_1_nothing_names_an_account(
 
 
 @pytest.mark.parametrize("enabled", [True, False])
-def test_example_23_the_module_is_active_unless_it_is_switched_off(
+def test_the_module_is_active_unless_it_is_switched_off(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, enabled: bool
 ) -> None:
     caplog.set_level(logging.INFO)

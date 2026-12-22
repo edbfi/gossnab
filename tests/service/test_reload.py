@@ -40,7 +40,7 @@ async def start(world: World) -> None:
     assert await world.notify() == 0
 
 
-def test_example_2_one_change_causes_one_reload(tmp_path: Path) -> None:
+def test_one_change_causes_one_reload(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
         _ = await world.check()
@@ -57,7 +57,7 @@ def test_example_2_one_change_causes_one_reload(tmp_path: Path) -> None:
     with_cpa(tmp_path, test)
 
 
-def test_example_11_a_wrong_key_causes_one_request_until_it_changes(tmp_path: Path) -> None:
+def test_a_wrong_key_causes_one_request_until_it_changes(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         management = world.service.management
         assert management is not None
@@ -94,7 +94,7 @@ def test_example_11_a_wrong_key_causes_one_request_until_it_changes(tmp_path: Pa
     with_cpa(tmp_path, test, key="wrong")
 
 
-def test_key_4_the_file_is_looked_at_every_minute_without_a_request(tmp_path: Path) -> None:
+def test_the_file_is_looked_at_every_minute_without_a_request(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         _ = await world.check()
         assert await world.notify() == 0
@@ -109,9 +109,7 @@ def test_key_4_the_file_is_looked_at_every_minute_without_a_request(tmp_path: Pa
 
 
 @pytest.mark.parametrize(("status", "minutes"), [(403, 35), (404, 60)])
-def test_key_2_and_3_a_refusal_is_not_repeated_early(
-    tmp_path: Path, status: int, minutes: int
-) -> None:
+def test_a_refusal_is_not_repeated_early(tmp_path: Path, status: int, minutes: int) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.status = status
         await start(world)
@@ -127,7 +125,7 @@ def test_key_2_and_3_a_refusal_is_not_repeated_early(
     with_cpa(tmp_path, test)
 
 
-def test_ntf_1_at_most_one_reload_a_minute(tmp_path: Path) -> None:
+def test_at_most_one_reload_a_minute(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         await start(world)
         for name in ("a", "b"):
@@ -142,7 +140,7 @@ def test_ntf_1_at_most_one_reload_a_minute(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("answer", [catalogs(), catalogs(catalog={"skipped": True}), {}])
-def test_ntf_4_a_publication_during_a_reload_causes_another(
+def test_a_publication_during_a_reload_causes_another(
     tmp_path: Path, answer: dict[str, object]
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -161,7 +159,7 @@ def test_ntf_4_a_publication_during_a_reload_causes_another(
     with_cpa(tmp_path, test)
 
 
-def test_ntf_4_a_publication_does_not_inherit_the_failure_of_an_older_reload(
+def test_a_publication_does_not_inherit_the_failure_of_an_older_reload(
     tmp_path: Path,
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -182,7 +180,7 @@ def test_ntf_4_a_publication_does_not_inherit_the_failure_of_an_older_reload(
     with_cpa(tmp_path, test)
 
 
-def test_ntf_1_a_clock_that_is_set_back_does_not_hold_up_reloads(tmp_path: Path) -> None:
+def test_a_clock_that_is_set_back_does_not_hold_up_reloads(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         await start(world)
         world.now -= timedelta(days=1)
@@ -194,7 +192,7 @@ def test_ntf_1_a_clock_that_is_set_back_does_not_hold_up_reloads(tmp_path: Path)
     with_cpa(tmp_path, test)
 
 
-def test_ntf_4_failures_are_retried_less_and_less_often(tmp_path: Path) -> None:
+def test_failures_are_retried_less_and_less_often(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.answer = {}
         await start(world)
@@ -223,7 +221,7 @@ def test_ntf_4_failures_are_retried_less_and_less_often(tmp_path: Path) -> None:
     with_cpa(tmp_path, test)
 
 
-def test_ntf_5_a_cpa_that_reads_elsewhere_is_asked_again_after_a_publication(
+def test_a_cpa_that_reads_elsewhere_is_asked_again_after_a_publication(
     tmp_path: Path,
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -239,9 +237,7 @@ def test_ntf_5_a_cpa_that_reads_elsewhere_is_asked_again_after_a_publication(
 
 
 @pytest.mark.parametrize("failing", [None, "/primary/metadata", "/primary/codex-version"])
-def test_5_2_the_startup_reload_follows_the_first_polls(
-    tmp_path: Path, failing: str | None
-) -> None:
+def test_the_startup_reload_follows_the_first_polls(tmp_path: Path, failing: str | None) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         _ = await world.check()
         assert await world.notify() == 0
@@ -265,7 +261,7 @@ def test_5_2_the_startup_reload_follows_the_first_polls(
     with_cpa(tmp_path, test)
 
 
-def test_5_2_a_running_service_reloads_once_with_everything(tmp_path: Path) -> None:
+def test_a_running_service_reloads_once_with_everything(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         async def sleep(seconds: float) -> None:
             await asyncio.sleep(0.02 if seconds <= 2 else 60)
@@ -282,7 +278,7 @@ def test_5_2_a_running_service_reloads_once_with_everything(tmp_path: Path) -> N
     with_cpa(tmp_path, test)
 
 
-def test_5_2_a_poll_that_breaks_counts_as_failed(tmp_path: Path) -> None:
+def test_a_poll_that_breaks_counts_as_failed(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         async def sleep(seconds: float) -> None:
             await asyncio.sleep(0.02 if seconds <= 2 else 60)
@@ -296,7 +292,7 @@ def test_5_2_a_poll_that_breaks_counts_as_failed(tmp_path: Path) -> None:
     with_cpa(tmp_path, test)
 
 
-def test_5_2_an_unreachable_general_catalog_does_not_hold_up_the_client_catalog(
+def test_an_unreachable_general_catalog_does_not_hold_up_the_client_catalog(
     tmp_path: Path,
 ) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
@@ -309,7 +305,7 @@ def test_5_2_an_unreachable_general_catalog_does_not_hold_up_the_client_catalog(
     with_cpa(tmp_path, test)
 
 
-def test_5_2_the_startup_reload_waits_for_the_build_with_the_results(tmp_path: Path) -> None:
+def test_the_startup_reload_waits_for_the_build_with_the_results(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         service = world.service
         with patch.object(service.builder, "build"):
@@ -324,7 +320,7 @@ def test_5_2_the_startup_reload_waits_for_the_build_with_the_results(tmp_path: P
 
 
 @pytest.mark.parametrize("key", ["hunter2", "hunter2\nhunter2"])
-def test_12_1_the_key_is_never_shown(
+def test_the_key_is_never_shown(
     tmp_path: Path, key: str, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level("DEBUG")

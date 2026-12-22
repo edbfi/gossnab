@@ -46,7 +46,7 @@ def documents(draw: st.DrawFn) -> dict[str, Raw]:
 
 @settings(max_examples=100, deadline=None)
 @given(st.lists(st.tuples(documents(), st.integers(0, 30)), min_size=1, max_size=6))
-def test_off_2_to_7_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
+def test_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
     now = START
     state = GeneralSnapshot(sections=FULL, holds={}, etag="0")
     for sections, hours in history:

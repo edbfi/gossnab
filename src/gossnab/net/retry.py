@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides how long to wait before the next request to a source (SRC-4)."""
+"""Decides how long to wait before the next request to a source."""
 
 import re
 from datetime import UTC, datetime

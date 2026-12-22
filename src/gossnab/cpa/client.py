@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The only way to CPA's management API: one group of calls at a time (KEY-1, KEY-5)."""
+"""The only way to CPA's management API: one group of calls at a time."""
 
 import asyncio
 from contextlib import asynccontextmanager

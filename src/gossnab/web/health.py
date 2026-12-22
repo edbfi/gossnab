@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Answers `/health` (10.1)."""
+"""Answers `/health`."""
 
 from litestar import HttpMethod, route
 from litestar.response import Response

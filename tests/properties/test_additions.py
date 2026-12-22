@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Invariants 2, 3, 5 and 6 of additions (16.2), over generated records and catalogs."""
+"""Invariants 2, 3, 5 and 6 of additions, over generated records and catalogs."""
 
 from datetime import date, timedelta
 

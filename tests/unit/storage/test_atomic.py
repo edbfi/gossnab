@@ -13,7 +13,7 @@ def fail(*_: object) -> None:
     raise OSError("synthetic")
 
 
-def test_sto_3_replaces_the_content_and_leaves_nothing_else(tmp_path: Path) -> None:
+def test_replaces_the_content_and_leaves_nothing_else(tmp_path: Path) -> None:
     path = tmp_path / "file.json"
     replace_file(path, b"a longer old content")
     replace_file(path, b"new")
@@ -22,7 +22,7 @@ def test_sto_3_replaces_the_content_and_leaves_nothing_else(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("step", ["fsync", "replace"])
-def test_sto_3_a_failed_write_keeps_the_old_file(
+def test_a_failed_write_keeps_the_old_file(
     step: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "file.json"
@@ -34,7 +34,7 @@ def test_sto_3_a_failed_write_keeps_the_old_file(
     assert list(tmp_path.iterdir()) == [path]
 
 
-def test_sto_3_syncs_the_content_before_the_move_and_the_directory_after(
+def test_syncs_the_content_before_the_move_and_the_directory_after(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "file.json"
@@ -50,7 +50,7 @@ def test_sto_3_syncs_the_content_before_the_move_and_the_directory_after(
     assert states == [(False, False), (True, True)]
 
 
-def test_sto_5_the_file_is_private_before_it_has_content(
+def test_the_file_is_private_before_it_has_content(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     found: list[tuple[int, int]] = []

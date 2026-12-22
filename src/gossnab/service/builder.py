@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides when to build, and publishes the result (ARC-2, ARC-3)."""
+"""Decides when to build, and publishes the result."""
 
 import asyncio
 import logging

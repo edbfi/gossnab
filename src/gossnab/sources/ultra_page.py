@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Turns Google's page about AI Ultra in other apps into the model IDs it confirms (6.5)."""
+"""Turns Google's page about AI Ultra in other apps into the model IDs it confirms."""
 
 import re
 from datetime import timedelta
@@ -10,7 +10,7 @@ from msgspec import Struct
 
 from gossnab.catalog.sections import GOOGLE_ID
 
-# How long a list confirms after its last successful check (ULT-3).
+# How long a list confirms after its last successful check.
 VALIDITY = timedelta(days=7)
 # A fence can stand after indentation, quotes and list markers.
 FENCE = re.compile(r"(?:[\s>*+-]|[0-9]+[.)]\s)*(`{3,}|~{3,})([^`]*)")
@@ -25,17 +25,17 @@ class UltraSnapshot(Struct, frozen=True, kw_only=True):
 
     @property
     def validator(self) -> None:
-        """The page has no ETag (SRC-3)."""
+        """The page has no ETag."""
         return None
 
     @property
     def holds(self) -> dict[str, Never]:
-        """Nothing: the page is accepted or rejected as a whole (ULT-2)."""
+        """Nothing: the page is accepted or rejected as a whole."""
         return {}
 
 
 def read_ultra_page(body: bytes, official: Collection[str]) -> UltraSnapshot:
-    """Return what the page confirms, or raise ValueError if it is not the page we know (ULT-2).
+    """Return what the page confirms, or raise ValueError if it is not the page we know.
 
     `official` holds the current official IDs of `google-ultra`.
     """
@@ -45,7 +45,7 @@ def read_ultra_page(body: bytes, official: Collection[str]) -> UltraSnapshot:
         for span in CODE_SPAN.finditer(line)
         if GOOGLE_ID.fullmatch(span[2])
     }
-    # Without any official model there is nothing to know the page by, and nothing is added (ADM-9).
+    # Without any official model there is nothing to know the page by, and nothing is added.
     if not ids or (official and ids.isdisjoint(official)):
         raise ValueError("the page names no official google-ultra model")
     return UltraSnapshot(ids=tuple(sorted(ids)))

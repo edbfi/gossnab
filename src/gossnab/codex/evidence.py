@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Turns the answers of connected accounts into evidence for each tier (8.3, 8.4)."""
+"""Turns the answers of connected accounts into evidence for each tier."""
 
 import re
 from contextlib import suppress
@@ -34,7 +34,7 @@ class Outcome(Struct, frozen=True, kw_only=True):
     """What asking one account gave."""
 
     plan: str
-    # By slug. None if the account is incomplete (CDX-4).
+    # By slug. None if the account is incomplete.
     answer: Mapping[str, tuple[Template, ...]] | None
 
     @override
@@ -46,7 +46,7 @@ class Outcome(Struct, frozen=True, kw_only=True):
 class Tier(Struct, frozen=True, kw_only=True):
     # The slugs that every complete account confirmed, sorted.
     models: tuple[str, ...]
-    # When all accounts were last complete in one pass (CDX-9).
+    # When all accounts were last complete in one pass.
     completed: Annotated[datetime, Meta(tz=True)]
 
     @property
@@ -57,21 +57,21 @@ class Tier(Struct, frozen=True, kw_only=True):
 class Model(Struct, frozen=True, kw_only=True):
     """What the newest pass that returned the model said about it."""
 
-    # Filtered by the official templates of that time. None if the accounts disagreed (CDX-12).
+    # Filtered by the official templates of that time. None if the accounts disagreed.
     template: Template | None
     max_output_tokens: int | None
 
 
 class Evidence(Struct, frozen=True, kw_only=True):
-    """Everything that is stored about accounts. It names none of them (PRV-2)."""
+    """Everything that is stored about accounts. It names none of them."""
 
     # By section, only for those with accounts.
     tiers: Mapping[str, Tier]
     # By slug, for every model of a tier.
     models: Mapping[str, Model]
-    # When accounts last returned different templates, by slug (CDX-12).
+    # When accounts last returned different templates, by slug.
     disagreed: Mapping[str, Annotated[datetime, Meta(tz=True)]]
-    # Whether a pass since the last complete one withheld a model because of CDX-16.
+    # Whether a pass since the last complete one withheld a model that contained an identifier.
     identifier_found: bool
 
 
@@ -81,9 +81,9 @@ class _Relayed(Struct, frozen=True, kw_only=True):
 
 
 def read_answer(data: bytes) -> dict[str, tuple[Template, ...]]:
-    """Read what CPA relayed, itself with status 200, for an `Outcome` (8.3, step 3).
+    """Read what CPA relayed, itself with status 200, for an `Outcome`.
 
-    ValueError means that the account is incomplete (CDX-4). It never quotes the answer.
+    ValueError means that the account is incomplete. It never quotes the answer.
     """
     status, models = 200, None
     with suppress(ValueError, RecursionError):
@@ -113,7 +113,7 @@ def update_evidence(
 ) -> Evidence:
     """Return the evidence after a pass, given one outcome for each account in the listing.
 
-    If the listing itself failed, the previous evidence simply stays (CDX-10).
+    If the listing itself failed, the previous evidence simply stays.
     """
     official = official_templates(client)
     old_tiers = live_tiers(previous, now)
@@ -138,7 +138,7 @@ def update_evidence(
     disagreed = {} if previous is None else _recent(previous.disagreed, now)
     models: dict[str, Model] = {}
     revealing: set[str] = set()
-    # Also models that no tier has yet: accounts may disagree before one is confirmed (CDX-12).
+    # Also models that no tier has yet: accounts may disagree before one is confirmed.
     returned = {slug for outcome in outcomes for slug in outcome.answer or ()}
     kept = {slug for tier in tiers.values() for slug in tier.models}
     for slug in sorted(kept | disagreed.keys() | returned - official.keys()):
@@ -155,7 +155,7 @@ def update_evidence(
         if slug in disagreed:
             model = Model(template=None, max_output_tokens=None)
         elif old is not None and old.template is not None and (not given or silent & having):
-            # Whoever did not answer may disagree, so what all had agreed on stays (CDX-12).
+            # Whoever did not answer may disagree, so what all had agreed on stays.
             model = old
         elif given:
             model = Model(template=agreed, max_output_tokens=_agreed_limit(given))
@@ -191,7 +191,7 @@ def _recent(times: Mapping[str, datetime], now: datetime) -> dict[str, datetime]
 
 
 def check_evidence(evidence: Evidence) -> None:
-    """Raise ValueError for stored evidence that this module would not have made (STO-2)."""
+    """Raise ValueError for stored evidence that this module would not have made."""
     if not evidence.tiers.keys() <= CODEX:
         raise ValueError("unknown section")
     for tier in evidence.tiers.values():
@@ -228,7 +228,7 @@ def without_future(evidence: Evidence, now: datetime) -> Evidence:
 
 
 def live_tiers(evidence: Evidence | None, now: datetime) -> dict[str, Tier]:
-    """Return the tiers whose evidence has not expired (CDX-9)."""
+    """Return the tiers whose evidence has not expired."""
     if evidence is None:
         return {}
     return {section: tier for section, tier in evidence.tiers.items() if now < tier.until}
@@ -237,7 +237,7 @@ def live_tiers(evidence: Evidence | None, now: datetime) -> dict[str, Tier]:
 def _confirmed(
     answer: Mapping[str, tuple[Template, ...]], plan: str, official: Collection[str]
 ) -> set[str]:
-    """Return the slugs that this account confirms (CDX-5)."""
+    """Return the slugs that this account confirms."""
     return {
         slug
         for slug, templates in answer.items()
@@ -255,7 +255,7 @@ def _is_available(template: Template, plan: str) -> bool:
     return (
         template.get("visibility") == "list"
         and plan in names
-        # Anything but false or nothing counts as a restriction (P-2).
+        # Anything but false or nothing counts as a restriction.
         and not any(template.get(name) for name in RESTRICTIONS)
         and is_acceptable(template)
     )

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Turns models.dev's catalog into checked records (6.4)."""
+"""Turns models.dev's catalog into checked records."""
 
 from typing import Annotated
 lazy import datetime
@@ -10,7 +10,7 @@ from msgspec import Meta, Raw, Struct
 
 from gossnab.catalog.sections import PROVIDERS
 
-# Raise this when the same document would give other records (MET-6).
+# Raise this when the same document would give other records.
 EXTRACTION_VERSION = 1
 # Far more than any provider has. It bounds what /status can list.
 MAX_MODELS = 500
@@ -25,7 +25,7 @@ type Budget = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
 
 
 class Record(Struct, frozen=True, kw_only=True):
-    """What Gossnab uses of one model (MET-5)."""
+    """What Gossnab uses of one model."""
 
     id: Id
     name: Text
@@ -77,7 +77,7 @@ class MetadataSnapshot(Struct, frozen=True, kw_only=True):
 
     @property
     def validator(self) -> str | None:
-        """The ETag to send. A 304 would keep held or differently extracted data (OFF-6, MET-6)."""
+        """The ETag to send. A 304 would keep held or differently extracted data."""
         return None if self.holds or self.extraction != EXTRACTION_VERSION else self.etag
 
 
@@ -148,7 +148,7 @@ def read_metadata(
 
 
 def check_metadata(snapshot: MetadataSnapshot) -> None:
-    """Raise ValueError for a stored snapshot that this module would not have made (STO-2)."""
+    """Raise ValueError for a stored snapshot that this module would not have made."""
     if not snapshot.providers.keys() <= set(PROVIDERS):
         raise ValueError("unknown provider")
     for provider in snapshot.providers.values():
@@ -160,7 +160,7 @@ def check_metadata(snapshot: MetadataSnapshot) -> None:
 
 
 def _provider(data: Raw | None) -> Provider:
-    """Return the provider's models, or raise ValueError if it has to be held (MET-2)."""
+    """Return the provider's models, or raise ValueError if it has to be held."""
     if data is None:
         raise ValueError("missing")
     models = msgspec.json.decode(
@@ -183,7 +183,7 @@ def _provider(data: Raw | None) -> Provider:
 
 
 def _released(data: Raw) -> datetime.date | None:
-    """Return the date of an invalid record, which decides whether /status shows it (10.2)."""
+    """Return the date of an invalid record, which decides whether /status shows it."""
     try:
         return msgspec.convert(msgspec.json.decode(data), Dated).release_date
     except ValueError, RecursionError:
@@ -192,7 +192,7 @@ def _released(data: Raw) -> datetime.date | None:
 
 def _record(key: str, data: Raw) -> Record:
     try:
-        # Decoded without a type first, so that the last of any duplicate keys counts (SRC-7).
+        # Decoded without a type first, so that the last of any duplicate keys counts.
         model = msgspec.convert(msgspec.json.decode(data), Model)
     except RecursionError:
         raise ValueError("nested too deeply") from None

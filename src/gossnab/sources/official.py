@@ -11,7 +11,7 @@ from gossnab.catalog.holds import GeneralSnapshot, Rejection, accept
 
 
 class GeneralReader:
-    """Remembers since when one host's first documents only had empty sections (OFF-4)."""
+    """Remembers since when one host's first documents only had empty sections."""
 
     def __init__(self) -> None:
         self._empty_since: datetime | None = None
@@ -32,6 +32,6 @@ class GeneralReader:
 def read_client(
     _previous: ClientSnapshot | None, body: bytes, etag: str | None, _now: datetime
 ) -> ClientSnapshot:
-    """Return the new snapshot, or raise ValueError with the reason for a rejection (CLI-1)."""
+    """Return the new snapshot, or raise ValueError with the reason for a rejection."""
     check_client_catalog(body)
     return ClientSnapshot(document=Raw(body), etag=etag)

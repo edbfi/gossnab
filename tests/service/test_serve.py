@@ -33,7 +33,7 @@ def kill(process: subprocess.Popen[bytes]) -> bytes:
 @contextmanager
 def running(config: Path) -> Generator[subprocess.Popen[bytes]]:
     environ = {name: text for name, text in os.environ.items() if not name.startswith("GOSSNAB_")}
-    environ["GOSSNAB_CONFIG"] = "/nonexistent"  # --config wins (CFG-1)
+    environ["GOSSNAB_CONFIG"] = "/nonexistent"  # --config wins
     command = [sys.executable, "-m", "gossnab", "serve", "--config", config.name]
     process = subprocess.Popen(
         command, cwd=config.parent, env=environ, process_group=0, stderr=subprocess.PIPE
@@ -83,18 +83,18 @@ def config(tmp_path: Path, port: int) -> Path:
     return file
 
 
-def test_example_24_the_worker_uses_the_given_file(config: Path, port: int) -> None:
+def test_the_worker_uses_the_given_file(config: Path, port: int) -> None:
     with running(config) as process:
         assert link_header(process, port) == '<https://example.org/fork>; rel="source"'
         process.send_signal(signal.SIGTERM)
         _, log = process.communicate(timeout=10)
-        assert process.returncode == 0  # ARC-5
+        assert process.returncode == 0
     lines = [cast("dict[str, str]", json.loads(line)) for line in log.splitlines()]
     assert {"time", "level", "logger", "message"} <= lines[0].keys()
 
 
 @needs_proc
-def test_arc_8_a_dead_worker_ends_the_process(config: Path, port: int) -> None:
+def test_a_dead_worker_ends_the_process(config: Path, port: int) -> None:
     with running(config) as process:
         _ = link_header(process, port)
         [worker] = workers(process)
@@ -103,7 +103,7 @@ def test_arc_8_a_dead_worker_ends_the_process(config: Path, port: int) -> None:
 
 
 @needs_proc
-def test_cfg_7_sighup_is_ignored(config: Path, port: int) -> None:
+def test_sighup_is_ignored(config: Path, port: int) -> None:
     with running(config) as process:
         _ = link_header(process, port)
         before = workers(process)

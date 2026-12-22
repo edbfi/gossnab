@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Replaces files so that a crash leaves either the old or the new content (STO-3, STO-5)."""
+"""Replaces files so that a crash leaves either the old or the new content."""
 
 import os
 import tempfile

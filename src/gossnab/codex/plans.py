@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Maps subscription plans to sections, as CPA does (8.2)."""
+"""Maps subscription plans to sections, as CPA does."""
 
 from gossnab.catalog.strict_json import trim
 
@@ -13,7 +13,7 @@ SECTION_BY_PLAN = {
 
 
 def normalize_plan(plan: str) -> str:
-    """Return the form in which plans are compared (CDX-18)."""
+    """Return the form in which plans are compared."""
     return trim(plan).lower()
 
 

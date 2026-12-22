@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Asks CPA to read its catalogs again, and judges the answer (NTF-3, NTF-5)."""
+"""Asks CPA to read its catalogs again, and judges the answer."""
 
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -46,7 +46,7 @@ class _Result(Struct, frozen=True, kw_only=True):
 
 
 async def reload(calls: Calls, *, client_catalog: bool) -> Reload:
-    """Send one request. `client_catalog` tells whether that catalog matters too (NTF-3)."""
+    """Send one request. `client_catalog` tells whether that catalog matters too."""
     try:
         answer = await calls.send("POST", "models/refresh", deadline=DEADLINE, max_bytes=MAX_BYTES)
     except FetchError as error:
@@ -71,7 +71,7 @@ def judge(answer: Answer, *, client_catalog: bool) -> Reload:
         for name, catalog in checked.items()
         if catalog.skipped or _without_secrets(catalog.source) in OFFICIAL_URLS
     ]
-    # First, because this one is worth another try (NTF-4), whatever the other catalog does.
+    # First, because this one is worth another try, whatever the other catalog does.
     if failed := [
         n for n, catalog in checked.items() if not catalog.refreshed and n not in foreign
     ]:
@@ -90,7 +90,7 @@ def judge(answer: Answer, *, client_catalog: bool) -> Reload:
 
 
 def _shown(source: str) -> str:
-    """Return where a source is. Even its path may hold a secret (NTF-5)."""
+    """Return where a source is. Even its path may hold a secret."""
     if source in {"", "embed", "disabled"}:
         return source
     try:

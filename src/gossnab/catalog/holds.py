@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides which sections of a new general catalog replace the accepted ones (6.2)."""
+"""Decides which sections of a new general catalog replace the accepted ones."""
 
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -12,7 +12,7 @@ from gossnab.catalog.sections import CONSUMED, DECODED, SAFE_WHEN_EMPTY
 from gossnab.catalog.strict_json import MAX_BYTES
 
 PATIENCE = timedelta(hours=24)
-# A smaller section may lose any number of entries but its last (OFF-3).
+# A smaller section may lose any number of entries but its last.
 SHRINK_MINIMUM = 8
 # A reason can quote an ID, which upstream could make very long.
 LONGEST_REASON = 200
@@ -23,12 +23,12 @@ class Hold(Struct, frozen=True, kw_only=True):
 
     reason: str
     since: Annotated[datetime, Meta(tz=True)]
-    # An invalid section is never accepted, however long it lasts (OFF-7).
+    # An invalid section is never accepted, however long it lasts.
     invalid: bool
 
 
 class GeneralSnapshot(Struct, frozen=True, kw_only=True):
-    """Everything kept from the accepted general catalog, stored as one file (OFF-8)."""
+    """Everything kept from the accepted general catalog, stored as one file."""
 
     sections: Mapping[str, Raw]
     holds: Mapping[str, Hold]
@@ -36,7 +36,7 @@ class GeneralSnapshot(Struct, frozen=True, kw_only=True):
 
     @property
     def validator(self) -> str | None:
-        """The ETag to send. A 304 during a hold could hide a recovery (OFF-6)."""
+        """The ETag to send. A 304 during a hold could hide a recovery."""
         return None if self.holds else self.etag
 
 
@@ -57,7 +57,7 @@ def accept(
 ) -> GeneralSnapshot | Rejection:
     """Judge a newly fetched document. Only one without a predecessor can be rejected.
 
-    `empty_since` is when it began to be rejected only for empty sections, if it has (OFF-4).
+    `empty_since` is when it began to be rejected only for empty sections, if it has.
     """
     if previous is None:
         may_be_empty = empty_since is not None and now - empty_since >= PATIENCE
@@ -86,7 +86,7 @@ def accept(
     lasting = {name: hold for name, hold in holds.items() if name not in ending}
     merged = _merge(previous.sections, sections, lasting)
     if len(assemble(merged)) > MAX_BYTES:
-        # Nothing is replaced, so the holds that were about to end stay too (OFF-8).
+        # Nothing is replaced, so the holds that were about to end stay too.
         return structs.replace(previous, holds=holds)
     return GeneralSnapshot(sections=merged, holds=lasting, etag=etag)
 
@@ -99,7 +99,7 @@ def _merge(old: Mapping[str, Raw], new: Mapping[str, Raw], held: Collection[str]
 
 
 def _first_problem(sections: Mapping[str, Raw], *, may_be_empty: bool) -> Rejection | None:
-    """Judge a document as a whole, as there is nothing to compare it with (OFF-4)."""
+    """Judge a document as a whole, as there is nothing to compare it with."""
     try:
         check_sections(sections)
     except ValueError as error:
@@ -112,7 +112,7 @@ def _first_problem(sections: Mapping[str, Raw], *, may_be_empty: bool) -> Reject
 
 
 def _loss(name: str, old: frozenset[str], new: frozenset[str]) -> str | None:
-    """Return what a valid section lost, if that is enough to hold it (OFF-3)."""
+    """Return what a valid section lost, if that is enough to hold it."""
     if name not in CONSUMED:
         return None
     if old and not new:

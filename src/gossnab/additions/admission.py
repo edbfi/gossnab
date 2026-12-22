@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides which public records may be added to a section (7.2)."""
+"""Decides which public records may be added to a section."""
 
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -48,7 +48,7 @@ class Admission(Struct, frozen=True, kw_only=True):
     admitted: tuple[Record, ...]
     # By ID.
     rejected: tuple[Rejection, ...]
-    # When the first record that is too far in the future passes ADM-6 (ARC-2).
+    # When the first record that is too far in the future is no longer too far away.
     next_release: datetime | None
 
 
@@ -121,7 +121,7 @@ def admit(
 
 
 def is_valid(record: Record) -> bool:
-    """Return whether an entry can be built from the record (ADM-1)."""
+    """Return whether an entry can be built from the record."""
     return (
         record.id != ""
         and record.id == trim(record.id)
@@ -131,7 +131,7 @@ def is_valid(record: Record) -> bool:
 
 
 def _aliases(candidates: Collection[str], official: Collection[str]) -> set[str]:
-    """Return the candidates that are another name for an official or a better candidate (ADM-4)."""
+    """Return the candidates that are another name for an official or a better candidate."""
     names: dict[str, set[str]] = {}
     for candidate in candidates:
         names.setdefault(_undated(candidate), set()).add(candidate)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Selects the Codex additions of a build, and explains what was left out (8.4, 8.5)."""
+"""Selects the Codex additions of a build, and explains what was left out."""
 
 from typing import Literal
 lazy from collections.abc import Collection, Mapping
@@ -30,7 +30,7 @@ class CodexAddition(Struct, frozen=True, kw_only=True):
 class Withheld(Struct, frozen=True, kw_only=True):
     """A model that is in neither catalog because of its template."""
 
-    # None for `identifier_found`, as even the slug could tell something (CDX-16).
+    # None for `identifier_found`, as even the slug could tell something.
     id: str | None
     reason: TemplateProblem
 
@@ -50,7 +50,7 @@ class CodexSelection(Struct, frozen=True, kw_only=True):
     templates: tuple[Raw, ...] = ()
     withheld: tuple[Withheld, ...] = ()
     rejections: tuple[CodexRejection, ...] = ()
-    # When the first tier with models expires (ARC-2).
+    # When the first tier with models expires.
     deadline: datetime | None = None
 
 
@@ -65,9 +65,9 @@ def select_codex(
 ) -> CodexSelection:
     """Select from stored evidence, judged by the current official documents.
 
-    `evidence` is None while the module is inactive (CDX-19), and when a build is repeated because
-    the merged client catalog was not valid (CDX-23). `manual` has the IDs that the operator added
-    by section. They come first and need no template (MAN-4, CDX-21).
+    `evidence` is None while the module is inactive, and when a build is repeated because
+    the merged client catalog was not valid. `manual` has the IDs that the operator added
+    by section. They come first and need no template.
     """
     tiers = {name: tier for name, tier in live_tiers(evidence, now).items() if tier.models}
     if evidence is None or client is None:
@@ -75,7 +75,7 @@ def select_codex(
     official = official_templates(client)
     rejections: list[CodexRejection] = []
     candidates: dict[str, list[str]] = {}
-    # Models whose template is published for an official entry (CDX-22).
+    # Models whose template is published for an official entry.
     listed: set[str] = set()
     for section in sorted(CODEX & tiers.keys()):
         official_ids = section_ids(general.get(section))

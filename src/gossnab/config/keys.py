@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides what can be a management key (CFG-4)."""
+"""Decides what can be a management key."""
 
 from gossnab.config.settings import Secret
 
