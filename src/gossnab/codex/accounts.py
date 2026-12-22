@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides which connected accounts are asked for their models (8.3, step 1)."""
+"""Decides which connected accounts are asked for their models."""
 
 lazy from collections.abc import Iterator
 
@@ -15,7 +15,7 @@ lazy from gossnab.config.settings import Settings
 
 
 class Account(Struct, frozen=True, kw_only=True):
-    """What a request needs. `Secret` can be neither shown nor stored (PRV-1)."""
+    """What a request needs. `Secret` can be neither shown nor stored."""
 
     auth_index: Secret
     account_id: Secret
@@ -24,14 +24,14 @@ class Account(Struct, frozen=True, kw_only=True):
 
 class Listing(Struct, frozen=True, kw_only=True):
     accounts: tuple[Account, ...]
-    # How many were left out because their plan is missing (CDX-1).
+    # How many were left out because their plan is missing.
     plan_unknown: int
-    # Those of all credentials, also of other providers and disabled ones (CDX-16).
+    # Those of all credentials, also of other providers and disabled ones.
     identifiers: Identifiers
 
 
 def is_active(settings: Settings) -> bool:
-    """Return whether accounts are asked and evidence counts (8, CDX-19)."""
+    """Return whether accounts are asked and evidence counts."""
     return settings.cpa is not None and settings.codex.enabled
 
 
@@ -73,7 +73,7 @@ def read_listing(data: bytes) -> Listing:
 
 
 def _can_be_asked(file: dict[str, object]) -> bool:
-    # A flag of a wrong type counts as set, which leaves the account alone (P-7).
+    # A flag of a wrong type counts as set, which leaves the account alone.
     return (
         _text(file.get("provider")).lower() == "codex"
         and _text(file.get("status")).lower() != "disabled"

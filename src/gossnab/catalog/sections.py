@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The section table: how Gossnab treats each section of the general catalog (3.2, 7)."""
+"""The section table: how Gossnab treats each section of the general catalog."""
 
 import re
 
 from msgspec import Struct
 
-# The models.dev providers Gossnab reads (MET-1).
+# The models.dev providers Gossnab reads.
 PROVIDERS = ("anthropic", "google", "google-vertex", "github-copilot")
 
-# What a Google model ID looks like, before the word exclusions of 7.2 (ULT-1).
+# What a Google model ID looks like, before the word exclusions of 7.2.
 GOOGLE_ID = re.compile(r"gemini-[a-z0-9]+([.-][a-z0-9]+)*")
 # Google models for other purposes than text generation, and moving names.
 GOOGLE_EXCLUDED_WORDS = frozenset(
@@ -21,18 +21,18 @@ GOOGLE_INPUT = ("text", "image", "audio", "video")
 
 
 class Automatic(Struct, frozen=True, kw_only=True):
-    """Which records of which provider may be added (7.1, 7.2)."""
+    """Which records of which provider may be added."""
 
     provider: str
-    # An ID must match as a whole and contain none of the words between its dashes (ADM-8).
+    # An ID must match as a whole and contain none of the words between its dashes.
     id_pattern: re.Pattern[str]
     excluded_words: frozenset[str] = frozenset()
-    # Google's Ultra page must list the ID, and an empty section stays empty (ADM-9, MAN-8).
+    # Google's Ultra page must list the ID, and an empty section stays empty.
     ultra: bool = False
 
 
 class Section(Struct, frozen=True, kw_only=True):
-    """A section that can get additions, and what its entries look like (7.4, 7.5)."""
+    """A section that can get additions, and what its entries look like."""
 
     # None if only connected accounts can add models.
     automatic: Automatic | None = None
@@ -44,10 +44,10 @@ class Section(Struct, frozen=True, kw_only=True):
     # The sections that may have an official entry for the same model, best first.
     donors: tuple[str, ...] = ()
     donor_thinking: bool = True
-    # Whether the level "none" is kept (THK-1), and whether token budgets are used (THK-4).
+    # Whether the level "none" is kept, and whether token budgets are used.
     level_none: bool = False
     budgets: bool = True
-    # What `dynamic_allowed` says next to levels; None leaves it out (THK-3).
+    # What `dynamic_allowed` says next to levels; None leaves it out.
     dynamic_allowed: bool | None = None
 
 
@@ -121,5 +121,5 @@ CODEX = frozenset(SECTIONS) - AUTOMATIC
 CONSUMED = AUTOMATIC | CODEX | {"kimi", "antigravity", "xai", "meta"}
 # Sections CPA decodes, where one bad entry rejects the whole file. "devin" is a leftover.
 DECODED = CONSUMED | {"devin"}
-# Consumed sections that CPA handles safely when they are empty (OFF-4).
+# Consumed sections that CPA handles safely when they are empty.
 SAFE_WHEN_EMPTY = frozenset({"meta", "google-ultra"})

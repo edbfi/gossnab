@@ -42,7 +42,7 @@ def reasons(world: World) -> dict[tuple[str, str | None], str]:
     return {(line.section, line.id): line.reason for line in lines}
 
 
-def test_examples_1_and_2_an_addition_makes_way_for_the_official_entry(tmp_path: Path) -> None:
+def test_an_addition_makes_way_for_the_official_entry(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
         _ = await world.check()
@@ -60,7 +60,7 @@ def test_examples_1_and_2_an_addition_makes_way_for_the_official_entry(tmp_path:
     scenario(test, tmp_path)
 
 
-def test_examples_21_and_22_the_ultra_page_decides_for_its_section(tmp_path: Path) -> None:
+def test_the_ultra_page_decides_for_its_section(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         new = "gemini-example-5"
         world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
@@ -76,7 +76,7 @@ def test_examples_21_and_22_the_ultra_page_decides_for_its_section(tmp_path: Pat
     scenario(test, tmp_path)
 
 
-def test_ult_3_and_arc_2_a_confirmation_ends_after_7_days_without_any_poll(tmp_path: Path) -> None:
+def test_a_confirmation_ends_after_7_days_without_any_poll(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         new = "gemini-example-5"
         world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
@@ -94,7 +94,7 @@ def test_ult_3_and_arc_2_a_confirmation_ends_after_7_days_without_any_poll(tmp_p
     scenario(test, tmp_path)
 
 
-def test_ult_3_a_page_that_comes_back_confirms_again(tmp_path: Path) -> None:
+def test_a_page_that_comes_back_confirms_again(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         new = "gemini-example-5"
         world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
@@ -121,7 +121,7 @@ def test_ult_3_a_page_that_comes_back_confirms_again(tmp_path: Path) -> None:
     scenario(test, tmp_path)
 
 
-def test_src_5_the_client_catalog_does_not_wait_for_the_general_one(tmp_path: Path) -> None:
+def test_the_client_catalog_does_not_wait_for_the_general_one(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         del world.fake.documents["/primary/general"]
         _ = await world.check()
@@ -131,7 +131,7 @@ def test_src_5_the_client_catalog_does_not_wait_for_the_general_one(tmp_path: Pa
     scenario(test, tmp_path)
 
 
-def test_man_8_a_manual_model_that_the_rules_reject_is_only_listed_as_added(tmp_path: Path) -> None:
+def test_a_manual_model_that_the_rules_reject_is_only_listed_as_added(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.configuration = (
             '[[models]]\nsection = "google-ultra"\nid = "gemini-example-5"\nfrom = "google"\n'
@@ -145,7 +145,7 @@ def test_man_8_a_manual_model_that_the_rules_reject_is_only_listed_as_added(tmp_
     scenario(test, tmp_path)
 
 
-def test_arc_2_a_future_release_is_added_when_its_day_comes(tmp_path: Path) -> None:
+def test_a_future_release_is_added_when_its_day_comes(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         future = model("claude-example-6", "2026-12-03")
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[future])
@@ -159,7 +159,7 @@ def test_arc_2_a_future_release_is_added_when_its_day_comes(tmp_path: Path) -> N
     scenario(test, tmp_path)
 
 
-def test_met_2_and_sto_1_additions_survive_an_outage_and_a_restart(tmp_path: Path) -> None:
+def test_additions_survive_an_outage_and_a_restart(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
         _ = await world.check()
@@ -185,7 +185,7 @@ def test_met_2_and_sto_1_additions_survive_an_outage_and_a_restart(tmp_path: Pat
     scenario(test, tmp_path)
 
 
-def test_example_15_and_man_4_manual_models(tmp_path: Path) -> None:
+def test_manual_models(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.configuration = """
             [[models]]
@@ -212,7 +212,7 @@ def test_example_15_and_man_4_manual_models(tmp_path: Path) -> None:
     scenario(test, tmp_path)
 
 
-def test_mrg_4_a_faulty_addition_costs_only_itself(tmp_path: Path) -> None:
+def test_a_faulty_addition_costs_only_itself(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         models = [model("claude-example-6"), model("claude-example-7")]
         world.fake.documents["/primary/metadata"] = metadata(anthropic=models)
@@ -230,7 +230,7 @@ def test_mrg_4_a_faulty_addition_costs_only_itself(tmp_path: Path) -> None:
     scenario(test, tmp_path)
 
 
-def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: Path) -> None:
+def test_official_data_is_served_whatever_happens_to_additions(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         with patch("gossnab.additions.selection.build_manual", side_effect=ZeroDivisionError):
             world.configuration = (
@@ -251,7 +251,7 @@ def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: P
     scenario(test, tmp_path)
 
 
-def test_ult_2_the_page_is_judged_once_there_is_an_official_catalog(tmp_path: Path) -> None:
+def test_the_page_is_judged_once_there_is_an_official_catalog(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         async with open_session() as session:
             assert await world.sources.check_ultra(session) < 60
@@ -260,7 +260,7 @@ def test_ult_2_the_page_is_judged_once_there_is_an_official_catalog(tmp_path: Pa
     scenario(test, tmp_path)
 
 
-def test_11_1_check_prints_the_result_and_stores_nothing(
+def test_check_prints_the_result_and_stores_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     released = date.today().isoformat()
@@ -285,6 +285,6 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
     assert f"gemini\n  + gemini-example-5: metadata, released {released}" in output
     assert "  - gemini-example-tts: id_pattern" in output
     assert "general: unexpected HTTP status 500" in output
-    # An invalid record with an old date is no news (10.2).
+    # An invalid record with an old date is no news.
     assert "gemini-old-tts" not in output
     assert "  - gemini-\\x1b[2J\\n+ fake: invalid_record" in output

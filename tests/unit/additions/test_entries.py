@@ -17,7 +17,7 @@ def build(section: str, record: Record = RECORD, **official: Mapping[str, object
     return build_addition(section, record, official_entries(sections), origin="metadata")
 
 
-def test_example_1_a_claude_entry_in_full() -> None:
+def test_a_claude_entry_in_full() -> None:
     record = structs.replace(
         RECORD,
         id="claude-example-6",
@@ -26,7 +26,7 @@ def test_example_1_a_claude_entry_in_full() -> None:
         efforts=("low", "medium", "high", "xhigh", "max"),
     )
     addition = build("claude", record)
-    # The order of the fields matters too (MRG-2).
+    # The order of the fields matters too.
     assert bytes(addition.entry).decode() == (
         '{"id":"claude-example-6","object":"model","owned_by":"anthropic","type":"claude",'
         '"display_name":"Claude Example 6","description":"Claude Example 6","created":1796083200,'
@@ -48,7 +48,7 @@ def test_example_1_a_claude_entry_in_full() -> None:
         ("copilot", "copilot", "copilot", None),
     ],
 )
-def test_7_4_fields_that_depend_on_the_section(
+def test_fields_that_depend_on_the_section(
     section: str, owned_by: str, kind: str, name: str | None
 ) -> None:
     everything = ("video", "audio", "image", "text")
@@ -72,7 +72,7 @@ DONOR: dict[str, object] = {
 }
 
 
-def test_example_3_a_donor_comes_before_the_record() -> None:
+def test_a_donor_comes_before_the_record() -> None:
     addition = build("gemini", aistudio=DONOR)
     entry = fields(addition)
     assert addition.donor == "aistudio"
@@ -80,11 +80,10 @@ def test_example_3_a_donor_comes_before_the_record() -> None:
     assert (entry["display_name"], entry["description"]) == ("Example", "Example")
     assert entry["supportedInputModalities"] == ["text", "audio"]
     assert entry["thinking"] == {"min": 1, "max": 9, "levels": ["low"]}
-    # BLD-2
     assert "native_capabilities" not in entry
 
 
-def test_7_4_what_a_donor_lacks_comes_from_older_fields_or_the_record() -> None:
+def test_what_a_donor_lacks_comes_from_older_fields_or_the_record() -> None:
     older = {"id": RECORD.id, "inputTokenLimit": 5, "outputTokenLimit": 4, "context_length": 0}
     entry = fields(build("gemini", vertex=older))
     assert (entry["context_length"], entry["max_completion_tokens"]) == (5, 4)
@@ -106,18 +105,18 @@ def test_7_4_what_a_donor_lacks_comes_from_older_fields_or_the_record() -> None:
         ("copilot", ["gemini"], None),
     ],
 )
-def test_7_4_donor_order(section: str, official: list[str], donor: str | None) -> None:
+def test_donor_order(section: str, official: list[str], donor: str | None) -> None:
     sections = official_entries({name: Raw(json.dumps([DONOR]).encode()) for name in official})
     assert build_addition(section, RECORD, sections, origin="metadata").donor == donor
 
 
-def test_7_4_the_output_never_exceeds_a_context_from_another_source() -> None:
+def test_the_output_never_exceeds_a_context_from_another_source() -> None:
     donor = {"id": RECORD.id, "context_length": 1000}
     entry = fields(build("gemini", aistudio=donor))
     assert (entry["context_length"], entry["max_completion_tokens"]) == (1000, 1000)
 
 
-def test_thk_6_vertex_takes_no_thinking_from_a_donor() -> None:
+def test_vertex_takes_no_thinking_from_a_donor() -> None:
     addition = build("vertex", gemini=DONOR)
     assert addition.donor == "gemini"
     assert fields(addition)["thinking"] == {"zero_allowed": False, "levels": ["low", "high"]}
@@ -127,7 +126,7 @@ def test_thk_6_vertex_takes_no_thinking_from_a_donor() -> None:
     ("reasoning", "notes"),
     [(None, ("thinking_unknown",)), (True, ("thinking_unknown",)), (False, ())],
 )
-def test_thk_5_unknown_thinking_is_noted(reasoning: bool | None, notes: tuple[str, ...]) -> None:
+def test_unknown_thinking_is_noted(reasoning: bool | None, notes: tuple[str, ...]) -> None:
     record = structs.replace(RECORD, efforts=None, reasoning=reasoning)
     addition = build("gemini", record)
     assert "thinking" not in fields(addition)

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(service: Service | None = None) -> Litestar:
-    """Build the application in the worker process, which loads the settings itself (ARC-7)."""
+    """Build the application in the worker process, which loads the settings itself."""
     settings = load_settings(os.environ)
     service = service or Service(settings)
     link = f'<{settings.server.source_url}>; rel="source"'
@@ -31,9 +31,9 @@ def create_app(service: Service | None = None) -> Litestar:
         # A hook rather than response headers, because error responses need these too.
         if message["type"] == "http.response.start":
             headers = MutableScopeHeaders.from_message(message)
-            headers["Link"] = link  # WEB-5
+            headers["Link"] = link
             if message["status"] == HTTP_405_METHOD_NOT_ALLOWED:
-                headers["Allow"] = "GET, HEAD"  # Litestar would add OPTIONS (WEB-4)
+                headers["Allow"] = "GET, HEAD"  # Litestar would add OPTIONS
 
     return Litestar(
         [*catalog_handlers(service), health_handler(service), status_handler(service)],
@@ -47,7 +47,7 @@ def create_app(service: Service | None = None) -> Litestar:
 
 
 async def _reject_options(request: Request[object, object, State]) -> None:
-    # Litestar answers OPTIONS by itself; WEB-4 allows only GET and HEAD.
+    # Litestar answers OPTIONS by itself; only GET and HEAD are allowed.
     if request.method == HttpMethod.OPTIONS:
         raise MethodNotAllowedException
 

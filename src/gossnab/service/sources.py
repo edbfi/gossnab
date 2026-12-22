@@ -90,7 +90,7 @@ class Sources:
         )
 
         # Only polled for the Codex module. Stored, because an older version may hide models, and
-        # a pass without them would remove their evidence (CDX-13).
+        # a pass without them would remove their evidence.
         self.codex_version: Poller[CodexVersion] = Poller(
             table.codex_version,
             reader=lambda: lambda _previous, body, _etag, _now: read_codex_version(body),
@@ -136,7 +136,7 @@ class Sources:
         )
 
     def _confirmed_until(self) -> datetime:
-        # The time of the last check is not stored, so a restart begins it again (ULT-3).
+        # The time of the last check is not stored, so a restart begins it again.
         return (self.ultra.last_success or self._started_at) + VALIDITY
 
     def _read_ultra(

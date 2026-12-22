@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Writes one file in the background, and again after a failure (STO-4, STO-6)."""
+"""Writes one file in the background, and again after a failure."""
 
 import asyncio
 import logging
@@ -26,7 +26,7 @@ class Saver[S]:
         saving = asyncio.create_task(asyncio.to_thread(self._save, value))
         try:
             # The thread goes on after a cancellation, and the directory must stay locked until
-            # it is done (STO-8).
+            # it is done.
             _ = await asyncio.wait([saving])
         except asyncio.CancelledError:
             _ = await asyncio.wait([saving])

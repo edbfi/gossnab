@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Answers `/status` (10.2)."""
+"""Answers `/status`."""
 
 from importlib.metadata import version
 from typing import Protocol

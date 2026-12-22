@@ -35,7 +35,7 @@ def catalog(*changes: dict[str, object]) -> bytes:
         {"context_window": 1e2, "priority": 3.0},
     ],
 )
-def test_cli_2_accepts(change: dict[str, object]) -> None:
+def test_accepts(change: dict[str, object]) -> None:
     check_client_catalog(catalog(change, {"slug": "GPT-example"}))
 
 
@@ -79,13 +79,13 @@ BAD_CHANGES: list[dict[str, object]] = [
 
 
 @pytest.mark.parametrize("change", BAD_CHANGES)
-def test_cli_2_one_bad_template_rejects_the_document(change: dict[str, object]) -> None:
+def test_one_bad_template_rejects_the_document(change: dict[str, object]) -> None:
     with pytest.raises(ValueError, match=r"."):
         check_client_catalog(catalog({"slug": "gpt-other"}, change))
 
 
 @pytest.mark.parametrize("name", [name for name in TEMPLATE if name != "unknown"])
-def test_cli_2_requires(name: str) -> None:
+def test_requires(name: str) -> None:
     template = {key: value for key, value in TEMPLATE.items() if key != name}
     with pytest.raises(ValueError, match=name):
         check_client_catalog(json.dumps({"models": [template]}).encode())
@@ -104,6 +104,6 @@ def test_cli_2_requires(name: str) -> None:
         catalog({}).replace(b"[null]", b"[1e999]"),
     ],
 )
-def test_cli_1_rejects_the_document(data: bytes) -> None:
+def test_rejects_the_document(data: bytes) -> None:
     with pytest.raises(ValueError, match=r"."):
         check_client_catalog(data)

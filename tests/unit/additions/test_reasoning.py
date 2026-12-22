@@ -13,7 +13,6 @@ BUDGET = (1024, 64_000)
 @pytest.mark.parametrize(
     ("section", "efforts", "toggle", "budget", "expected"),
     [
-        # THK-1 to THK-3
         (
             "claude",
             ("low", "ultra", "max"),
@@ -36,19 +35,16 @@ BUDGET = (1024, 64_000)
             None,
             Thinking(levels=["none", "high"], zero_allowed=True),
         ),
-        # THK-4
         ("claude", None, True, BUDGET, Thinking(min=1024, max=64_000, zero_allowed=True)),
         ("copilot", ("ultra",), False, BUDGET, Thinking(min=1024, max=64_000, zero_allowed=False)),
         ("copilot", ("none",), False, BUDGET, Thinking(min=1024, max=64_000, zero_allowed=True)),
-        # THK-5
         ("claude", None, True, None, None),
         ("copilot", ("none",), False, None, None),
-        # THK-6
         ("vertex", ("low",), False, BUDGET, Thinking(levels=["low"], zero_allowed=False)),
         ("google-ultra", None, True, BUDGET, None),
     ],
 )
-def test_thk_1_to_6(
+def test_reasoning_settings(
     section: str,
     efforts: tuple[str, ...] | None,
     toggle: bool,

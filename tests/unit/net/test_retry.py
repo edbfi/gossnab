@@ -24,7 +24,7 @@ NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
         (1, 5, 600, 60),  # honoured up to an hour
     ],
 )
-def test_src_4_wait(
+def test_the_wait_before_the_next_request(
     failures: int, interval: float, retry_after: float | None, expected: float
 ) -> None:
     asked = None if retry_after is None else retry_after * MINUTE
@@ -52,5 +52,5 @@ def test_src_4_wait(
         (f"Tue, 22 Dec {'9' * 30} 12:02:00 GMT", None),
     ],
 )
-def test_src_4_retry_after_forms(text: str, expected: float | None) -> None:
+def test_retry_after_forms(text: str, expected: float | None) -> None:
     assert parse_retry_after(text, NOW) == expected

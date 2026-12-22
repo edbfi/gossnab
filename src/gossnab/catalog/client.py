@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The client catalog: what is kept of it and CPA's rules for it (CLI-1, CLI-2)."""
+"""The client catalog: what is kept of it and CPA's rules for it."""
 
 import math
 from typing import Annotated, Never
@@ -53,7 +53,7 @@ class ClientSnapshot(Struct, frozen=True, kw_only=True):
 
     @property
     def holds(self) -> dict[str, Never]:
-        """Nothing: the document is accepted or rejected as a whole (CLI-1)."""
+        """Nothing: the document is accepted or rejected as a whole."""
         return {}
 
 

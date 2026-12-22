@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Reserves the storage directory for one process (STO-6, STO-8)."""
+"""Reserves the storage directory for one process."""
 
 import fcntl
 import os

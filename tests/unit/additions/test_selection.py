@@ -60,7 +60,7 @@ def manual(section: str, name: str = RECORD.id, *, entry: ManualEntry | None = N
         (set[str](), ["aistudio", "gemini"], {RECORD.id: "not_confirmed"}),
     ],
 )
-def test_examples_21_and_22_a_new_gemini_model(
+def test_a_new_gemini_model(
     confirmed: set[str], sections: list[str], rejected: dict[str, Reason]
 ) -> None:
     selection = select(confirmed=confirmed)
@@ -68,7 +68,7 @@ def test_examples_21_and_22_a_new_gemini_model(
     assert {r.id: r.reason for r in selection.rejections["google-ultra"]} == rejected
 
 
-def test_mrg_1_oldest_first_then_by_id_and_undated_last() -> None:
+def test_oldest_first_then_by_id_and_undated_last() -> None:
     newer = structs.replace(RECORD, id="gemini-a", release_date=date(2026, 12, 2))
     same_day = structs.replace(RECORD, id="gemini-b")
     selection = select(
@@ -82,20 +82,20 @@ def test_mrg_1_oldest_first_then_by_id_and_undated_last() -> None:
     ]
 
 
-def test_man_9_sections_can_be_switched_off_but_keep_manual_models() -> None:
+def test_sections_can_be_switched_off_but_keep_manual_models() -> None:
     off = {name: AutomaticSection(enabled=False) for name in ("gemini", "aistudio")}
     selection = select(manual("gemini"), sections=off)
     assert added(selection) == {"gemini": [RECORD.id]}
     assert "gemini" not in selection.rejections
 
 
-def test_arc_2_the_earliest_future_release_is_the_deadline() -> None:
+def test_the_earliest_future_release_is_the_deadline() -> None:
     upcoming = structs.replace(RECORD, release_date=date(2027, 1, 5))
     assert select(google=[upcoming]).next_release == datetime(2027, 1, 4, tzinfo=UTC)
     assert select().next_release is None
 
 
-def test_man_2_metadata_for_another_section_skips_the_other_rules() -> None:
+def test_metadata_for_another_section_skips_the_other_rules() -> None:
     old = structs.replace(
         RECORD, id="Gemini Old", release_date=date(2020, 1, 1), status="deprecated"
     )
@@ -105,7 +105,7 @@ def test_man_2_metadata_for_another_section_skips_the_other_rules() -> None:
     assert selection.additions["vertex"][0].released == old.release_date
 
 
-def test_man_3_defaults_and_given_fields() -> None:
+def test_defaults_and_given_fields() -> None:
     plain = entry(select(manual("codex-pro", "example", entry=DESCRIBED)), "codex-pro")
     assert plain == {
         "id": "example",
@@ -133,7 +133,7 @@ def test_man_3_defaults_and_given_fields() -> None:
     assert full["thinking"] == {"zero_allowed": False, "levels": ["low"]}
 
 
-def test_man_4_manual_replaces_automatic_and_official_replaces_both() -> None:
+def test_manual_replaces_automatic_and_official_replaces_both() -> None:
     model = manual("gemini", entry=DESCRIBED)
     assert entry(select(model), "gemini")["context_length"] == 9
     selection = select(model, official=general(gemini=[RECORD.id]))
@@ -143,7 +143,7 @@ def test_man_4_manual_replaces_automatic_and_official_replaces_both() -> None:
     ]
 
 
-def test_example_15_a_failing_manual_model_affects_nothing_else() -> None:
+def test_a_failing_manual_model_affects_nothing_else() -> None:
     invalid = structs.replace(RECORD, id="gemini-invalid", output=0)
     google = [RECORD, invalid]
     selection = select(
@@ -165,7 +165,7 @@ def test_example_15_a_failing_manual_model_affects_nothing_else() -> None:
 
 
 @pytest.mark.parametrize("described", [None, DESCRIBED])
-def test_man_8_ultra_stays_empty_but_needs_no_confirmation(described: ManualEntry | None) -> None:
+def test_ultra_stays_empty_but_needs_no_confirmation(described: ManualEntry | None) -> None:
     model = manual("google-ultra", entry=described)
     assert added(select(model))["google-ultra"] == [RECORD.id]
     selection = select(model, official=general(**{"google-ultra": list[str]()}))

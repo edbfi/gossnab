@@ -19,7 +19,7 @@ from gossnab.storage.snapshots import load_general, save_general
 lazy from gossnab.catalog.holds import GeneralSnapshot
 
 
-def test_example_6_a_duplicate_holds_one_section(tmp_path: Path) -> None:
+def test_a_duplicate_holds_one_section(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         broken = general(claude=["x", "x"], gemini=["model-a", "model-b", "new"])
@@ -32,7 +32,7 @@ def test_example_6_a_duplicate_holds_one_section(tmp_path: Path) -> None:
     scenario(test, tmp_path)
 
 
-def test_example_7_a_hold_ends_although_the_etag_is_known(tmp_path: Path) -> None:
+def test_a_hold_ends_although_the_etag_is_known(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         _ = await world.check()
@@ -42,13 +42,13 @@ def test_example_7_a_hold_ends_although_the_etag_is_known(tmp_path: Path) -> Non
         _ = await world.check()
         assert not current_problems(world.service)
         validators = [r.validator for r in world.fake.requests if r.path == "/primary/general"]
-        # Only the check after the hold began goes out without a validator (OFF-6).
+        # Only the check after the hold began goes out without a validator.
         assert [validator is not None for validator in validators] == [False, True, True, False]
 
     scenario(test, tmp_path)
 
 
-def test_example_13_an_incomplete_first_document_is_not_served_or_stored(tmp_path: Path) -> None:
+def test_an_incomplete_first_document_is_not_served_or_stored(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents = {"/primary/general": b'{"gemini": []}'}
         _ = await world.check()
@@ -58,7 +58,7 @@ def test_example_13_an_incomplete_first_document_is_not_served_or_stored(tmp_pat
     scenario(test, tmp_path)
 
 
-def test_src_3_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: Path) -> None:
+def test_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         newer = general(claude=["newer"])
@@ -76,7 +76,7 @@ def test_src_3_the_mirror_waits_for_the_third_failure_and_gets_no_etag(tmp_path:
     scenario(test, tmp_path)
 
 
-def test_cli_1_a_rejected_document_does_not_bring_in_an_older_mirror(tmp_path: Path) -> None:
+def test_a_rejected_document_does_not_bring_in_an_older_mirror(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         served = world.service.builder.publication.client
@@ -90,7 +90,7 @@ def test_cli_1_a_rejected_document_does_not_bring_in_an_older_mirror(tmp_path: P
     scenario(test, tmp_path)
 
 
-def test_src_3_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> None:
+def test_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents = {"/mirror/general": general()}
         _ = await world.check()
@@ -99,7 +99,7 @@ def test_src_3_the_mirror_is_tried_at_once_without_a_snapshot(tmp_path: Path) ->
     scenario(test, tmp_path)
 
 
-def test_src_4_the_mirror_is_left_alone_as_long_as_it_asks(tmp_path: Path) -> None:
+def test_the_mirror_is_left_alone_as_long_as_it_asks(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         world.fake.documents = {}
         world.fake.retry_after = "1800"
@@ -112,7 +112,7 @@ def test_src_4_the_mirror_is_left_alone_as_long_as_it_asks(tmp_path: Path) -> No
     scenario(test, tmp_path)
 
 
-def test_off_4_time_spent_invalid_does_not_count_towards_empty_sections(tmp_path: Path) -> None:
+def test_time_spent_invalid_does_not_count_towards_empty_sections(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         # The mirror stays broken and must not start the primary's 24 hours again.
         world.fake.documents = {"/mirror/general": b"{"}
@@ -127,7 +127,7 @@ def test_off_4_time_spent_invalid_does_not_count_towards_empty_sections(tmp_path
     scenario(test, tmp_path)
 
 
-def test_sto_8_the_directory_stays_locked_until_a_write_is_done(tmp_path: Path) -> None:
+def test_the_directory_stays_locked_until_a_write_is_done(tmp_path: Path) -> None:
     writing, finish = threading.Event(), threading.Event()
 
     def slow(directory: Path, snapshot: GeneralSnapshot) -> None:
@@ -157,7 +157,7 @@ def test_sto_8_the_directory_stays_locked_until_a_write_is_done(tmp_path: Path) 
     scenario(test, tmp_path)
 
 
-def test_sto_6_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
+def test_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
     failures = iter([False, True, False])
 
     def save(directory: Path, snapshot: GeneralSnapshot) -> None:
@@ -182,7 +182,7 @@ def test_sto_6_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
-def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> None:
+def test_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         os.chmod(tmp_path, 0o500)
         _ = await world.check()
@@ -202,7 +202,7 @@ def test_sto_6_a_failed_write_is_reported_and_tried_again(tmp_path: Path) -> Non
     scenario(test, tmp_path)
 
 
-def test_p_5_a_restart_during_an_outage_serves_the_snapshots(tmp_path: Path) -> None:
+def test_a_restart_during_an_outage_serves_the_snapshots(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         _ = await world.check()
         before = world.service.builder.publication
@@ -224,7 +224,7 @@ def test_p_5_a_restart_during_an_outage_serves_the_snapshots(tmp_path: Path) -> 
     scenario(test, tmp_path)
 
 
-def test_arc_2_changes_are_published_by_the_running_service(tmp_path: Path) -> None:
+def test_changes_are_published_by_the_running_service(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         waits: list[float] = []
         published = asyncio.Event()

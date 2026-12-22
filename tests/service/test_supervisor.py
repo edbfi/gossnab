@@ -7,7 +7,7 @@ from gossnab.service.clock import Clock
 from gossnab.service.supervisor import Supervisor
 
 
-def test_arc_4_a_failing_task_is_retried_ever_more_slowly() -> None:
+def test_a_failing_task_is_retried_ever_more_slowly() -> None:
     waits: list[float] = []
     failing: list[bool] = []
     steps = 0

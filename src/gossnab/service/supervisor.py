@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Keeps one background task running whatever happens in it (ARC-4)."""
+"""Keeps one background task running whatever happens in it."""
 
 import logging
 lazy from collections.abc import Awaitable, Callable

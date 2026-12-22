@@ -28,6 +28,6 @@ def serve(settings: Settings) -> None:
         log_dictconfig=logging_config(settings.log),
     )
     # The hook runs after Granian has set its own handlers and before it starts the worker, which
-    # inherits this. Granian would start a new worker that reads the file again (CFG-7).
+    # inherits this. Granian would start a new worker that reads the file again.
     _ = server.on_startup(lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
     server.serve()

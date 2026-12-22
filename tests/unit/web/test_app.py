@@ -60,7 +60,9 @@ def publish(service: Service) -> None:
         ("GET", "/schema", 404),
     ],
 )
-def test_web_4_and_web_5(http: TestClient[Litestar], method: str, path: str, expected: int) -> None:
+def test_every_answer_is_json_with_a_source_link(
+    http: TestClient[Litestar], method: str, path: str, expected: int
+) -> None:
     response = http.request(method, path)
     assert response.status_code == expected
     assert response.headers["content-type"] == "application/json"
@@ -69,7 +71,7 @@ def test_web_4_and_web_5(http: TestClient[Litestar], method: str, path: str, exp
 
 
 @pytest.mark.parametrize("path", ["/models.json", "/codex_client_models.json", "/health"])
-def test_web_1_head_matches_get(http: TestClient[Litestar], service: Service, path: str) -> None:
+def test_head_matches_get(http: TestClient[Litestar], service: Service, path: str) -> None:
     publish(service)
     get, head = http.get(path), http.head(path)
     assert (head.status_code, head.headers) == (get.status_code, get.headers)
@@ -77,7 +79,7 @@ def test_web_1_head_matches_get(http: TestClient[Litestar], service: Service, pa
 
 
 @pytest.mark.parametrize("path", ["/models.json", "/codex_client_models.json"])
-def test_web_2_and_3_catalogs(http: TestClient[Litestar], service: Service, path: str) -> None:
+def test_catalogs(http: TestClient[Litestar], service: Service, path: str) -> None:
     publish(service)
     etag = f'"{sha256(CATALOG).hexdigest()}"'
     # CPA treats 304 as an error, so a validator changes nothing.
@@ -88,9 +90,7 @@ def test_web_2_and_3_catalogs(http: TestClient[Litestar], service: Service, path
     assert response.headers["cache-control"] == "no-cache"
 
 
-def test_10_1_health_follows_the_general_catalog(
-    http: TestClient[Litestar], service: Service
-) -> None:
+def test_health_follows_the_general_catalog(http: TestClient[Litestar], service: Service) -> None:
     starting = b'{"status":"starting","general":false,"client":false,"problems":[]}'
     assert http.get("/health").content == starting
     publish(service)

@@ -10,7 +10,7 @@ def entry(given: Template, limit: int | None = None) -> dict[str, object]:
     return fields(build_entry("codex-pro", given, limit))
 
 
-def test_8_5_an_entry_in_full() -> None:
+def test_an_entry_in_full() -> None:
     given = template(input_modalities=["video", "audio", "image", "text"], context_window=1000.0)
     assert bytes(build_entry("codex-pro", given, 500)).decode() == (
         '{"id":"gpt-example","object":"model","owned_by":"openai","type":"openai",'
@@ -21,7 +21,7 @@ def test_8_5_an_entry_in_full() -> None:
     )
 
 
-def test_bld_1_what_is_not_known_is_left_out() -> None:
+def test_what_is_not_known_is_left_out() -> None:
     assert "max_completion_tokens" not in entry(template())
     for given in (without("input_modalities"), template(input_modalities=["video"])):
         assert "supportedInputModalities" not in entry(given)
@@ -40,6 +40,6 @@ def test_bld_1_what_is_not_known_is_left_out() -> None:
         (["ultra"], {"modes": ["ultra"]}),
     ],
 )
-def test_8_5_ultra_and_persistent_are_modes(efforts: list[str], thinking: object) -> None:
+def test_ultra_and_persistent_are_modes(efforts: list[str], thinking: object) -> None:
     levels = [{"effort": effort} for effort in efforts]
     assert entry(template(supported_reasoning_levels=levels))["thinking"] == thinking

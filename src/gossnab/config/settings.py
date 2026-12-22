@@ -14,7 +14,7 @@ RELEASED_AFTER = datetime.date(2026, 10, 1)
 
 
 class Table(Struct, frozen=True, forbid_unknown_fields=True):
-    """A TOML table that rejects unknown keys (CFG-2)."""
+    """A TOML table that rejects unknown keys."""
 
 
 class Server(Table, frozen=True, kw_only=True):
@@ -56,7 +56,7 @@ class Cpa(Table, frozen=True, kw_only=True):
 
 class Codex(Table, frozen=True, kw_only=True):
     enabled: bool = True
-    # The version goes into a URL (CDX-14).
+    # The version goes into a URL.
     client_version: Annotated[str, Meta(pattern=r"^(auto|[0-9]+\.[0-9]+\.[0-9]+)\Z")] = "auto"
 
 
@@ -94,7 +94,7 @@ type Limit = Annotated[int, Meta(ge=1, le=2**63 - 1)]
 
 
 class ManualEntry(Entry, frozen=True, kw_only=True, forbid_unknown_fields=True):
-    """An entry in the file. Both limits are set, and `id` is not: it stands beside it (MAN-3)."""
+    """An entry in the file. Both limits are set, and `id` is not: it stands beside it."""
 
     context_length: Limit | None = None
     max_completion_tokens: Limit | None = None
@@ -104,7 +104,7 @@ class ManualEntry(Entry, frozen=True, kw_only=True, forbid_unknown_fields=True):
 
 
 class ManualModel(Table, frozen=True, kw_only=True):
-    """Exactly one of `provider` and `entry` is set (MAN-1)."""
+    """Exactly one of `provider` and `entry` is set."""
 
     section: str
     id: str

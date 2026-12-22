@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The source table: where each document comes from and within which bounds (6.1)."""
+"""The source table: where each document comes from and within which bounds."""
 
 from msgspec import Struct
 

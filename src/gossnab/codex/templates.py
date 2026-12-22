@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides which client templates from accounts may be published, and what of them (8.5)."""
+"""Decides which client templates from accounts may be published, and what of them."""
 
 import re
 from typing import Annotated, Literal, override
@@ -17,7 +17,7 @@ lazy from gossnab.catalog.client import ClientSnapshot
 
 type Template = dict[str, object]
 
-# Promotional messages. Codex rejects the whole catalog without these fields (CDX-11).
+# Promotional messages. Codex rejects the whole catalog without these fields.
 ALWAYS_NULL = ("upgrade", "availability_nux")
 SHORTEST_IDENTIFIER = 6
 # Unicode's Default_Ignorable_Code_Point: characters that are normally invisible.
@@ -105,7 +105,7 @@ class CodexModel(Struct, frozen=True, kw_only=True):
 
 
 class Identifiers:
-    """What must not occur in a template (CDX-16). It never shows its content."""
+    """What must not occur in a template. It never shows its content."""
 
     def __init__(self, texts: Iterable[str]) -> None:
         folded = {_fold(trim(text)) for text in texts}
@@ -143,7 +143,7 @@ def official_templates(client: ClientSnapshot) -> dict[str, Template]:
 
 
 def is_acceptable(template: Template) -> bool:
-    """Return whether CPA would accept a client catalog with this template (CLI-2)."""
+    """Return whether CPA would accept a client catalog with this template."""
     try:
         check_client_catalog(msgspec.json.encode({"models": [template]}))
     except ValueError, RecursionError:
@@ -152,13 +152,13 @@ def is_acceptable(template: Template) -> bool:
 
 
 def filter_template(template: Template, official: Collection[Template]) -> Template:
-    """Keep what also occurs in an official template with the same JSON type (CDX-11)."""
+    """Keep what also occurs in an official template with the same JSON type."""
     kept = _known(template, official)
     return (kept if is_object(kept) else {}) | dict.fromkeys(ALWAYS_NULL)
 
 
 def is_complete(filtered: Template) -> bool:
-    """Return whether CPA and Codex can read what is left (CDX-24)."""
+    """Return whether CPA and Codex can read what is left."""
     try:
         _ = msgspec.convert(filtered, CodexModel)
     except msgspec.ValidationError:
@@ -169,8 +169,8 @@ def is_complete(filtered: Template) -> bool:
 def agreed_template(
     templates: Iterable[Template], official: Collection[Template]
 ) -> Template | None:
-    """Return the filtered template, or None if the accounts returned different ones (CDX-12)."""
-    # Sorted keys, because their order may differ between accounts (MRG-2).
+    """Return the filtered template, or None if the accounts returned different ones."""
+    # Sorted keys, because their order may differ between accounts.
     different = {
         msgspec.json.encode(filter_template(template, official), order="deterministic")
         for template in templates
@@ -182,7 +182,7 @@ def agreed_template(
 
 def _field(value: object, official: Collection[object]) -> object:
     """Return what is left of a field. An object without a member that all official ones have is
-    dropped: Codex may require that member, and rejects the whole list without it (CDX-24).
+    dropped: Codex may require that member, and rejects the whole list without it.
     """
     known = _known(value, official)
     if is_object(known):
@@ -211,7 +211,7 @@ def _known(value: object, official: Collection[object]) -> object:
         # Items are compared with those of all official lists in this place.
         items = [item for other in filter(is_list, alike) for item in other]
         known = [_known(item, items) for item in value]
-        # What became null has no counterpart either; only a field keeps its place (CDX-11).
+        # What became null has no counterpart either; only a field keeps its place.
         return [
             new
             for item, new in zip(value, known, strict=True)

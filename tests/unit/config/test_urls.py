@@ -17,7 +17,7 @@ from gossnab.config.urls import check_cpa_url
         "https://xn--strae-oqa.de",
     ],
 )
-def test_cfg_5_accepts(url: str) -> None:
+def test_accepts(url: str) -> None:
     assert check_cpa_url(url + "/") == url
 
 
@@ -41,7 +41,7 @@ def test_cfg_5_accepts(url: str) -> None:
         "http://cpa\n.example.org",
     ],
 )
-def test_cfg_5_rejects(url: str) -> None:
+def test_rejects(url: str) -> None:
     with pytest.raises(ValueError, match=r"."):
         _ = check_cpa_url(url)
 

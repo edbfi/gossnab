@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides when accounts are asked, and keeps the evidence (8.3, 8.4)."""
+"""Decides when accounts are asked, and keeps the evidence."""
 
 import asyncio
 import logging
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 class CodexModule:
-    """One pass is one step. Between passes nothing about single accounts is kept (PRV-1)."""
+    """One pass is one step. Between passes nothing about single accounts is kept."""
 
     def __init__(
         self,
@@ -63,7 +63,7 @@ class CodexModule:
 
     @property
     def asks_npm(self) -> bool:
-        """Whether the latest version on npm matters (CDX-13)."""
+        """Whether the latest version on npm matters."""
         return self._configured_version == "auto"
 
     def restore(self) -> None:
@@ -79,7 +79,7 @@ class CodexModule:
         client = self._sources.client.snapshot
         npm = self._sources.codex_version
         if client is None or (self.asks_npm and npm.next_check is None):
-            return WAIT_FOR_SOURCES  # CDX-17
+            return WAIT_FOR_SOURCES
         self.version = choose_version(
             self._configured_version, npm.snapshot and npm.snapshot.version, client
         )
@@ -99,7 +99,7 @@ class CodexModule:
             self._failures = 0
             self.error = None
         if stopped:
-            # /status explains it, and asking again costs no request (KEY-4).
+            # /status explains it, and asking again costs no request.
             self.error = "calls to CPA are stopped"
             return self._schedule(WAIT_WHILE_STOPPED)
         await self.saver.store(self.evidence)

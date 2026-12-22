@@ -1,28 +1,36 @@
 # Agent instructions
 
-Gossnab serves CLIProxyAPI's model catalogs with newly released models added. [docs/specification.md](docs/specification.md) is the source of truth: read the sections you touch, and name the requirement IDs you implement in the PR. A change in behaviour updates the specification in the same PR.
+Gossnab serves CLIProxyAPI's (CPA's) model catalogs with newly released models added. The README shows how it works; the code and its tests define the details.
+
+## Rules
+
+- Official entries are never changed. When in doubt, leave a model out and report why in `/status`.
+- Never log, store or show management keys or anything that identifies an account.
+- CPA blocks an address after five failed logins, and providers limit accounts. Reach CPA only through `cpa/client.py`, and add no request without a reason to need it.
+- Never commit any part of the official catalogs: they have no licence. Test data is synthetic.
 
 ## Structure
 
-Section 15.3 of the specification has the full rules and the package table. In short:
+- Imports go one way: `catalog` ← `config` ← `sources` ← `additions`, `codex` ← `assembly` ← `net` ← `cpa`, `storage` ← `service` ← `web` ← `cli`.
+- `catalog`, `sources`, `additions`, `codex` and `assembly` are pure: no I/O, no clock.
+- One responsibility per module, stated in its docstring. No vague names such as `utils`, no file over 500 lines, no abstraction without a present need.
 
-- One responsibility per module, stated in one sentence in its docstring. No god files: look for a second responsibility at about 300 lines; 500 is the limit.
-- Names say what a module is about. No `utils`, `helpers`, `common`, `misc`, `core`, `base`, `shared` or `lib`.
-- Code lives in packages, one level deep. Imports go one way: `catalog` ← `config` ← `sources` ← `additions`, `codex` ← `assembly` ← `net` ← `cpa`, `storage` ← `service` ← `web` ← `cli`.
-- `catalog`, `sources`, `additions`, `codex` and `assembly` do no I/O and never read the clock. Decisions are pure functions; effects live elsewhere.
-- Litestar stays in `web`, Granian in `cli`, aiohttp in `net`.
-- `__init__.py` holds only a docstring.
-- No interfaces, registries or layers without a present need.
-
-`tests/test_architecture.py` enforces what a test can.
+`tests/test_architecture.py` enforces most of this.
 
 ## Working here
 
-- `uv` manages everything. `uv run prek install` once; `uv run prek run --all-files --hook-stage manual` runs every check CI's `checks` job runs.
-- Fix type errors properly. The typing gate rejects blanket suppressions and extra basedpyright settings.
-- Name a test after the requirement it checks. Do not test the libraries, log wording, or the implementation's own steps.
-- Test data is synthetic. Never commit any part of the official catalogs: they have no licence (12.3).
-- Never log, store or show management keys or account identifiers (12.1, 12.2).
-- New source files start with the `AGPL-3.0-or-later` SPDX line.
-- Conventional Commits with a DCO sign-off (`git commit -s`), on a branch, through a PR.
-- CI follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci). Its rules win over the specification when they differ.
+- Run `uv run prek install` once. `uv run prek run --all-files --hook-stage manual` runs what CI runs.
+- Fix type errors properly; blanket suppressions are rejected.
+- Test behaviour, not libraries, log wording or internal steps.
+- New source files start with the SPDX line of the others.
+- Conventional Commits, signed off (`git commit -s`), through a PR. CI follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci).
+
+## Releasing
+
+Only when the owner asks: publishing a release ships a Docker image.
+
+1. Set the version with `uv version X.Y.Z` in a PR, merge it, and wait for `ci-ok` on `main`.
+2. Run `live.yml` while that commit is the newest on `main`, and check that the run used it. `contract` must pass.
+3. Check that the tag is new: `git ls-remote --tags origin X.Y.Z` prints nothing.
+4. `gh release create X.Y.Z --title vX.Y.Z --target <commit> --generate-notes`. The tag has no `v` and is never moved; fix a mistake with a new version.
+5. Run `call-update` in [`gossnab-docker`](https://github.com/edbfi/gossnab-docker).

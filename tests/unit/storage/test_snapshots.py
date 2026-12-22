@@ -26,7 +26,7 @@ METADATA = "metadata.json"
 HOLD = Hold(
     reason="lost ü", since=datetime(2026, 12, 1, 1, 2, 3, 456789, tzinfo=UTC), invalid=False
 )
-# Most consumed sections are missing, which OFF-4 would refuse in a first document.
+# Most consumed sections are missing, which would be refused in a first document.
 SNAPSHOT = GeneralSnapshot(
     sections={
         "unknown": Raw(b'{ "big": 12345678901234567890123, "float": 1.0e0 }'),
@@ -62,13 +62,13 @@ def client_file(document: str, version: int = 1) -> bytes:
     return json.dumps({"format": version, "document": document, "etag": None}).encode()
 
 
-def test_sto_7_nothing_is_stored_yet(tmp_path: Path) -> None:
+def test_nothing_is_stored_yet(tmp_path: Path) -> None:
     assert load_general(tmp_path) is None
     assert load_client(tmp_path) is None
     assert not list(tmp_path.iterdir())
 
 
-def test_off_5_off_7_off_8_the_general_snapshot_survives_exactly(tmp_path: Path) -> None:
+def test_the_general_snapshot_survives_exactly(tmp_path: Path) -> None:
     save_general(tmp_path, SNAPSHOT)
     loaded = load_general(tmp_path)
     assert loaded is not None
@@ -77,7 +77,7 @@ def test_off_5_off_7_off_8_the_general_snapshot_survives_exactly(tmp_path: Path)
 
 
 @pytest.mark.parametrize("etag", ['"a"', None])
-def test_src_3_the_client_document_survives_exactly(tmp_path: Path, etag: str | None) -> None:
+def test_the_client_document_survives_exactly(tmp_path: Path, etag: str | None) -> None:
     save_client(tmp_path, ClientSnapshot(document=Raw(DOCUMENT), etag=etag))
     loaded = load_client(tmp_path)
     assert loaded is not None
@@ -85,7 +85,7 @@ def test_src_3_the_client_document_survives_exactly(tmp_path: Path, etag: str | 
     assert loaded.etag == etag
 
 
-def test_sto_2_reads_format_1(tmp_path: Path) -> None:
+def test_reads_format_1(tmp_path: Path) -> None:
     """Files of earlier releases must stay readable, so these literals must not change."""
     _ = (tmp_path / GENERAL).write_bytes(general_file(since="2026-12-01T00:00:00Z"))
     _ = (tmp_path / CLIENT).write_bytes(client_file(DOCUMENT.decode()))
@@ -117,7 +117,7 @@ def test_sto_2_reads_format_1(tmp_path: Path) -> None:
         general_file('{"unknown": "?"}').replace(b"?", b"\xff"),
     ],
 )
-def test_sto_2_a_corrupt_general_file_is_set_aside(data: bytes, tmp_path: Path) -> None:
+def test_a_corrupt_general_file_is_set_aside(data: bytes, tmp_path: Path) -> None:
     _ = (tmp_path / f"{GENERAL}.corrupt").write_bytes(b"older")
     _ = (tmp_path / GENERAL).write_bytes(data)
     assert load_general(tmp_path) is None
@@ -129,14 +129,14 @@ def test_sto_2_a_corrupt_general_file_is_set_aside(data: bytes, tmp_path: Path) 
     "data",
     [b"", client_file(DOCUMENT.decode(), 2), client_file('{"models": []}'), client_file("{")],
 )
-def test_sto_2_a_corrupt_client_file_is_set_aside(data: bytes, tmp_path: Path) -> None:
+def test_a_corrupt_client_file_is_set_aside(data: bytes, tmp_path: Path) -> None:
     _ = (tmp_path / CLIENT).write_bytes(data)
     assert load_client(tmp_path) is None
     assert (tmp_path / f"{CLIENT}.corrupt").read_bytes() == data
     assert not (tmp_path / CLIENT).exists()
 
 
-def test_sto_2_a_file_that_cannot_be_set_aside_counts_as_absent(tmp_path: Path) -> None:
+def test_a_file_that_cannot_be_set_aside_counts_as_absent(tmp_path: Path) -> None:
     (tmp_path / f"{GENERAL}.corrupt").mkdir()
     _ = (tmp_path / GENERAL).write_bytes(b"")
     assert load_general(tmp_path) is None
@@ -158,7 +158,7 @@ RECORD = (
         ("google", RECORD.replace("10", "4"), False),
     ],
 )
-def test_sto_2_stored_metadata_is_checked(
+def test_stored_metadata_is_checked(
     provider: str, record: str, usable: bool, tmp_path: Path
 ) -> None:
     providers = f'{{"{provider}": {{"records": {{"a": {record}}}, "skipped": []}}}}'
@@ -181,7 +181,7 @@ def test_sto_2_stored_metadata_is_checked(
         ('"context_window":1000', '"context_window":0'),
     ],
 )
-def test_sto_2_stored_evidence_is_checked(old: str, new: str, tmp_path: Path) -> None:
+def test_stored_evidence_is_checked(old: str, new: str, tmp_path: Path) -> None:
     save_codex(tmp_path, collect(answered("plus", "gpt-example")))
     assert load_codex(tmp_path) is not None
     file = tmp_path / "codex.json"

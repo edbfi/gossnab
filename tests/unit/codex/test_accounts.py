@@ -41,7 +41,7 @@ def asked(result: Listing) -> list[tuple[str, str, str]]:
         {"id": None, "name": 5, "email": []},
     ],
 )
-def test_8_3_an_account_is_asked(change: dict[str, object]) -> None:
+def test_an_account_is_asked(change: dict[str, object]) -> None:
     result = listing(FILE | change)
     assert asked(result) == [("index-1", "account-1", "plus")]
     assert result.plan_unknown == 0
@@ -63,7 +63,7 @@ def test_8_3_an_account_is_asked(change: dict[str, object]) -> None:
         {"id_token": {"plan_type": "plus"}},
     ],
 )
-def test_8_3_an_account_is_not_asked(change: dict[str, object]) -> None:
+def test_an_account_is_not_asked(change: dict[str, object]) -> None:
     result = listing(FILE | change, FILE)
     assert len(result.accounts) == 1
     assert result.plan_unknown == 0
@@ -72,7 +72,7 @@ def test_8_3_an_account_is_not_asked(change: dict[str, object]) -> None:
 @pytest.mark.parametrize(
     "token", [None, "text", [], {}, {"plan_type": " "}, {"plan_type": 1, "chatgpt_account_id": "a"}]
 )
-def test_cdx_1_an_account_without_a_plan_is_only_counted(token: object) -> None:
+def test_an_account_without_a_plan_is_only_counted(token: object) -> None:
     result = listing(FILE | {"id_token": token}, FILE)
     assert (len(result.accounts), result.plan_unknown) == (1, 1)
     assert listing(FILE | {"id_token": token, "disabled": True}).plan_unknown == 0
@@ -80,7 +80,7 @@ def test_cdx_1_an_account_without_a_plan_is_only_counted(token: object) -> None:
 
 @pytest.mark.parametrize("name", ["id", "name", "auth_index", "email"])
 @pytest.mark.parametrize("provider", ["codex", "gemini", None])
-def test_cdx_16_identifiers_of_every_credential_count(name: str, provider: str | None) -> None:
+def test_identifiers_of_every_credential_count(name: str, provider: str | None) -> None:
     for value in ("secret-7", ["secret-7"], {"value": "secret-7"}):
         found = listing(FILE, {name: value, "provider": provider, "disabled": True}).identifiers
         assert found.occur_in("secret-7")
@@ -88,7 +88,7 @@ def test_cdx_16_identifiers_of_every_credential_count(name: str, provider: str |
     assert listing({name: 1234567}).identifiers.occur_in("1234567")
 
 
-def test_cdx_16_what_is_not_an_identifier() -> None:
+def test_what_is_not_an_identifier() -> None:
     result = listing(FILE, "stray-file.json", ["active"], None)
     assert result.identifiers.occur_in("account-1")
     assert result.identifiers.occur_in("stray-file.json")
@@ -109,13 +109,13 @@ def test_cdx_16_what_is_not_an_identifier() -> None:
         b'{"files": ["secret-7", ' + b"[" * 200_000,
     ],
 )
-def test_prv_1_an_unusable_answer_is_an_error_that_quotes_nothing(data: bytes) -> None:
+def test_an_unusable_answer_is_an_error_that_quotes_nothing(data: bytes) -> None:
     with pytest.raises(ValueError, match="not a list of credentials") as caught:
         _ = read_listing(data)
     assert "secret-7" not in "".join(traceback.format_exception(caught.value))
 
 
-def test_prv_1_a_listing_can_be_neither_shown_nor_stored() -> None:
+def test_a_listing_can_be_neither_shown_nor_stored() -> None:
     result = listing(FILE)
     for shown in (repr(result), str(result), f"{result.accounts}"):
         assert not any(text in shown for text in ("file-", "index-1", "someone", "account-1"))
@@ -132,7 +132,7 @@ def test_prv_1_a_listing_can_be_neither_shown_nor_stored() -> None:
         (None, Codex(), False),
     ],
 )
-def test_example_23_active_when_management_access_is_configured(
+def test_active_when_management_access_is_configured(
     cpa: Cpa | None, codex: Codex, expected: bool
 ) -> None:
     settings = Settings(

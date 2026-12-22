@@ -29,7 +29,7 @@ def with_key(key: str, test: Callable[[FakeCpa, Management, Session], Awaitable[
     return asyncio.run(run())
 
 
-def test_key_5_groups_take_turns() -> None:
+def test_groups_take_turns() -> None:
     async def test(cpa: FakeCpa, management: Management, session: Session) -> None:
         async def group() -> None:
             async with management.group(session) as calls:
@@ -49,7 +49,7 @@ def test_key_5_groups_take_turns() -> None:
     _ = with_key("right", test)
 
 
-def test_key_5_three_calls_at_once() -> None:
+def test_three_calls_at_once() -> None:
     async def test(cpa: FakeCpa, management: Management, session: Session) -> None:
         cpa.open.clear()
         async with management.group(session) as calls, asyncio.TaskGroup() as tasks:
@@ -63,7 +63,7 @@ def test_key_5_three_calls_at_once() -> None:
     assert (len(cpa.requests), cpa.most_at_once) == (9, 3)
 
 
-def test_key_1_a_key_that_is_changed_midway_stops_everything() -> None:
+def test_a_key_that_is_changed_midway_stops_everything() -> None:
     async def test(cpa: FakeCpa, management: Management, session: Session) -> None:
         async def group() -> None:
             async with management.group(session) as calls, asyncio.TaskGroup() as tasks:
@@ -85,7 +85,7 @@ def test_key_1_a_key_that_is_changed_midway_stops_everything() -> None:
     assert len(cpa.requests) == 3  # CPA blocks an address after 5
 
 
-def test_key_1_a_refused_call_ends_the_group_even_if_the_error_is_ignored() -> None:
+def test_a_refused_call_ends_the_group_even_if_the_error_is_ignored() -> None:
     async def test(_cpa: FakeCpa, management: Management, session: Session) -> None:
         async with management.group(session) as calls:
             for _ in range(2):

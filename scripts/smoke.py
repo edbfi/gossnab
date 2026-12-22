@@ -14,7 +14,7 @@ from typing import cast
 
 ROOT = Path(__file__).resolve().parents[1]
 START_SECONDS = 30
-STOP_SECONDS = 10  # ARC-5
+STOP_SECONDS = 10
 
 
 def get(port: int, path: str) -> tuple[int, str | None, bytes]:
@@ -42,11 +42,11 @@ def wait_until_answering(process: subprocess.Popen[bytes], port: int) -> None:
 
 def check_answers(port: int) -> None:
     status, link, _ = get(port, "/status")
-    # The image's smoke test relies on this (IMG-4).
+    # The image's smoke test relies on this.
     assert status == 200, f"/status answered {status}"
-    assert link, "no Link header (WEB-5)"
+    assert link, "no Link header"
     status, _, body = get(port, "/health")
-    # The network may be down: a service still waiting for its first catalog is healthy enough (CI-4).
+    # The network may be down: a service still waiting for its first catalog is healthy enough.
     starting = status == 503 and b'"status":"starting"' in body
     assert status == 200 or starting, f"/health answered {status}: {body!r}"
 

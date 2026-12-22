@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Chooses the client version that Gossnab states to the Codex service (8.6)."""
+"""Chooses the client version that Gossnab states to the Codex service."""
 
 import re
 
@@ -11,9 +11,9 @@ VERSION = re.compile(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
 
 
 def choose_version(configured: str, npm: str | None, client: ClientSnapshot) -> str | None:
-    """Return the setting, the latest version on npm or the highest that a template needs (CDX-13).
+    """Return the setting, the latest version on npm or the highest that a template needs.
 
-    Only plain versions count (CDX-14). None means that there is not even one of those.
+    Only plain versions count. None means that there is not even one of those.
     """
     if configured != "auto":
         return configured

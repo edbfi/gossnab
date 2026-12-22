@@ -39,7 +39,7 @@ FILTERED: list[tuple[Template, list[Template], Template]] = [
 
 
 @pytest.mark.parametrize(("given", "official", "expected"), FILTERED)
-def test_cdx_11_only_known_fields_with_known_types_are_kept(
+def test_only_known_fields_with_known_types_are_kept(
     given: dict[str, object], official: list[dict[str, object]], expected: dict[str, object]
 ) -> None:
     filtered = filter_template(given, official)
@@ -49,7 +49,7 @@ def test_cdx_11_only_known_fields_with_known_types_are_kept(
 
 
 @pytest.mark.parametrize("name", ["upgrade", "availability_nux"])
-def test_cdx_11_promotional_messages_are_always_null(name: str) -> None:
+def test_promotional_messages_are_always_null(name: str) -> None:
     promoted = {name: {"message": "Try it"}}
     for given in (template(**promoted), without(name)):
         filtered = filter_template(given, [template(**promoted)])
@@ -63,7 +63,7 @@ OPTIONAL = {"available_in_plans", "supports_search_tool", "input_modalities"}
 @pytest.mark.parametrize(
     "name", sorted(TEMPLATE.keys() - OPTIONAL - {"upgrade", "availability_nux"})
 )
-def test_cdx_24_requires(name: str) -> None:
+def test_requires(name: str) -> None:
     assert is_complete(filter_template(template(), [TEMPLATE]))
     assert not is_complete(filter_template(without(name), [TEMPLATE]))
 
@@ -72,7 +72,7 @@ def test_cdx_24_requires(name: str) -> None:
     "messages",
     [None, {}, {"instructions_template": ""}, {"instructions_template": " \n"}, {"other": "text"}],
 )
-def test_example_20_model_messages_need_instructions(messages: object) -> None:
+def test_model_messages_need_instructions(messages: object) -> None:
     given = template(model_messages=messages)
     assert not is_complete(filter_template(given, [TEMPLATE, given]))
 
@@ -105,18 +105,18 @@ def test_example_20_model_messages_need_instructions(messages: object) -> None:
         },
     ],
 )
-def test_cdx_24_codex_would_reject_the_list(change: dict[str, object]) -> None:
+def test_codex_would_reject_the_list(change: dict[str, object]) -> None:
     given = template(**change)
     assert not is_complete(filter_template(given, [TEMPLATE, given]))
 
 
-def test_cdx_24_a_number_that_cpa_cannot_read_is_not_complete() -> None:
+def test_a_number_that_cpa_cannot_read_is_not_complete() -> None:
     official = [template(limit=0.5)]
     assert is_complete(filter_template(template(limit=10**300), official))
     assert not is_complete(filter_template(template(limit=10**400), official))
 
 
-def test_cdx_12_only_published_differences_count() -> None:
+def test_only_published_differences_count() -> None:
     reordered = dict(reversed(template().items()))
     same = [template(new="a"), reordered | {"new": "b"}, template(upgrade={"to": "x"})]
     agreed = agreed_template(same, [TEMPLATE])
@@ -143,19 +143,19 @@ FOUND: list[object] = [
 
 
 @pytest.mark.parametrize("value", FOUND)
-def test_cdx_16_finds(value: object) -> None:
+def test_finds(value: object) -> None:
     identifiers = Identifiers([" alice@example.com ", "zo\u00eb-strasse", "1234567"])
     assert identifiers.occur_in(value)
 
 
-def test_cdx_16_does_not_find() -> None:
+def test_does_not_find() -> None:
     # Five characters are too short, also if invisible ones make them more.
     identifiers = Identifiers(["", "short", "a\u200bb\u200bc\u200b", "alice@example.com"])
     for value in ("shortcut abc", "alice", "example.com", {"alice": "@example.com"}, 5, None):
         assert not identifiers.occur_in(value)
 
 
-def test_cdx_16_nesting_does_not_hide_anything() -> None:
+def test_nesting_does_not_hide_anything() -> None:
     value: object = "alice@example.com"
     for _ in range(50_000):
         value = [value]

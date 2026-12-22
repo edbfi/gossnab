@@ -20,7 +20,7 @@ MODEL = ManualModel(
 
 
 @pytest.mark.parametrize(("room", "added"), [(1000, True), (10, False)])
-def test_mrg_3_and_4_additions_that_do_not_fit_are_left_out(room: int, added: bool) -> None:
+def test_additions_that_do_not_fit_are_left_out(room: int, added: bool) -> None:
     sections = split(general()) | {"unknown": Raw(b'""')}
     filler = MAX_BYTES - room - len(assemble(sections))
     sections["unknown"] = Raw(b'"' + b"x" * filler + b'"')

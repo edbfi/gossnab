@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The snapshot files: their formats and versions (STO-2)."""
+"""The snapshot files: their formats and versions."""
 
 import logging
 from typing import Literal
@@ -112,7 +112,7 @@ def save_ultra(directory: Path, snapshot: UltraSnapshot) -> None:
 
 
 def load_codex(directory: Path) -> Evidence | None:
-    """Return the stored evidence. Every build judges its templates again (CDX-20)."""
+    """Return the stored evidence. Every build judges its templates again."""
     file = _load(directory / CODEX, CodexFile, lambda f: check_evidence(f.evidence))
     return file and file.evidence
 

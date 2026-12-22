@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Starts and stops everything behind the HTTP interface (5.2, ARC-5)."""
+"""Starts and stops everything behind the HTTP interface."""
 
 import asyncio
 import logging
@@ -103,7 +103,7 @@ class Service:
                         _ = await asyncio.wait(late)
 
     async def check_once(self) -> None:
-        """Fetch every source once and build, without storing or serving anything (11.1)."""
+        """Fetch every source once and build, without storing or serving anything."""
         async with open_session() as session:
             # First, because the Ultra page is judged by it.
             _ = await self.sources.general.check(session)
@@ -132,7 +132,7 @@ class Service:
         return [Supervisor(name, step, self.clock) for name, step in steps.items()]
 
     def _first_polls_published(self) -> bool:
-        """Tell whether every source has been polled and the results are published (5.2)."""
+        """Tell whether every source has been polled and the results are published."""
         sources = self.sources
         # A poll that ended in an unexpected error has failed too.
         broken = {task.name for task in self.tasks if task.failing}

@@ -24,14 +24,14 @@ with lock_directory(directory):
 """
 
 
-def test_sto_6_creates_a_private_directory(tmp_path: Path) -> None:
+def test_creates_a_private_directory(tmp_path: Path) -> None:
     directory = tmp_path / "missing" / "gossnab"
     with lock_directory(directory):
         assert stat.S_IMODE(directory.stat().st_mode) == 0o700
         assert [path.name for path in directory.iterdir()] == [LOCK]
 
 
-def test_sto_6_refuses_a_path_that_cannot_be_a_directory(tmp_path: Path) -> None:
+def test_refuses_a_path_that_cannot_be_a_directory(tmp_path: Path) -> None:
     file = tmp_path / "file"
     file.touch()
     for directory in (file, file / "gossnab"):
@@ -43,7 +43,7 @@ def test_sto_6_refuses_a_path_that_cannot_be_a_directory(tmp_path: Path) -> None
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root may write anywhere")
-def test_sto_6_refuses_a_directory_that_is_not_writable(tmp_path: Path) -> None:
+def test_refuses_a_directory_that_is_not_writable(tmp_path: Path) -> None:
     tmp_path.chmod(0o500)
     with (
         pytest.raises(DirectoryError, match=f"^{tmp_path} is not writable: "),
@@ -56,7 +56,7 @@ def test_sto_6_refuses_a_directory_that_is_not_writable(tmp_path: Path) -> None:
         pass
 
 
-def test_sto_8_only_one_holder_at_a_time(tmp_path: Path) -> None:
+def test_only_one_holder_at_a_time(tmp_path: Path) -> None:
     with (
         lock_directory(tmp_path),
         pytest.raises(DirectoryError, match=f"^{tmp_path} is in use by another Gossnab$"),
@@ -67,7 +67,7 @@ def test_sto_8_only_one_holder_at_a_time(tmp_path: Path) -> None:
         pass
 
 
-def test_sto_3_sto_8_a_killed_process_leaves_no_lock_and_no_damage(tmp_path: Path) -> None:
+def test_a_killed_process_leaves_no_lock_and_no_damage(tmp_path: Path) -> None:
     path = tmp_path / "file.json"
     _ = path.write_bytes(b"old")
     process = subprocess.run([sys.executable, "-c", CRASH, tmp_path], check=False)

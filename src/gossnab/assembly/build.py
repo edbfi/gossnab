@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""One build and its fallback (P-4, MRG-3, MRG-4)."""
+"""One build and its fallback."""
 
 lazy from collections.abc import Mapping
 lazy from datetime import UTC, date, datetime, time, timedelta
@@ -22,7 +22,7 @@ lazy from gossnab.sources.models_dev import MetadataSnapshot, Provider
 
 
 class Confirmation(Struct, frozen=True, kw_only=True):
-    """What Google's Ultra page listed, and until when that counts (ULT-3)."""
+    """What Google's Ultra page listed, and until when that counts."""
 
     ids: tuple[str, ...]
     until: datetime
@@ -36,7 +36,7 @@ class Inputs(Struct, frozen=True, kw_only=True):
     client: ClientSnapshot | None
     metadata: MetadataSnapshot | None
     confirmation: Confirmation | None
-    # What connected Codex accounts have confirmed; None while the module is inactive (CDX-19).
+    # What connected Codex accounts have confirmed; None while the module is inactive.
     evidence: Evidence | None
     sections: Sections
     models: tuple[ManualModel, ...]
@@ -52,7 +52,7 @@ class Build(Struct, frozen=True, kw_only=True):
     general: bytes | None
     client: bytes | None
     report: Report
-    # When the same inputs would give another result (ARC-2).
+    # When the same inputs would give another result.
     deadline: datetime | None
     # Why additions had to be left out, if they had to.
     failure: Exception | None = None
@@ -81,7 +81,7 @@ def build(inputs: Inputs) -> Build:
     for attempt in attempts:
         try:
             result = _with_additions(attempt, inputs.general, client)
-        except Exception as error:  # an unforeseen one must not cost the official data either (P-2)
+        except Exception as error:  # an unforeseen one must not cost the official data either
             failure = failure or error
         else:
             if failure is None:
@@ -132,7 +132,7 @@ def _with_additions(inputs: Inputs, general: GeneralSnapshot, client: bytes | No
 
 
 def _with_templates(client: bytes, templates: tuple[Raw, ...]) -> bytes:
-    """Append the templates, or raise ValueError if CPA would reject the result (CDX-23)."""
+    """Append the templates, or raise ValueError if CPA would reject the result."""
     members = msgspec.json.decode(client, type=dict[str, Raw])
     body = msgspec.json.encode(append(members, {"models": templates}))
     check_client_catalog(body)
@@ -140,7 +140,7 @@ def _with_templates(client: bytes, templates: tuple[Raw, ...]) -> bytes:
 
 
 def _position(added: tuple[date | None, str, Raw]) -> tuple[date, str]:
-    """Order by release date, then ID; entries without a date come last (MRG-1)."""
+    """Order by release date, then ID; entries without a date come last."""
     released, name, _ = added
     return released or date.max, name
 
@@ -164,7 +164,7 @@ def _select(inputs: Inputs, official: Mapping[str, Raw]) -> Selection:
 def _sort_out(
     selection: Selection,
 ) -> tuple[dict[str, list[tuple[date | None, str, Raw]]], tuple[Faulty, ...]]:
-    """Check every addition on its own, so that a faulty one costs only itself (MRG-4)."""
+    """Check every addition on its own, so that a faulty one costs only itself."""
     sound: dict[str, list[tuple[date | None, str, Raw]]] = {}
     faulty: list[Faulty] = []
     for name, additions in selection.additions.items():
@@ -180,7 +180,7 @@ def _sort_out(
 
 
 def _checked(sections: Mapping[str, Raw]) -> bytes:
-    """Return the document if it passes what official input has to pass (MRG-3)."""
+    """Return the document if it passes what official input has to pass."""
     body = assemble(sections)
     check_sections(split(body))
     return body

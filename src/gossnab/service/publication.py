@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The catalogs as they are served right now (ARC-3)."""
+"""The catalogs as they are served right now."""
 
 from hashlib import sha256
 lazy from datetime import datetime

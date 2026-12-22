@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fetches the public sources once and prints what would be added (11.1)."""
+"""Fetches the public sources once and prints what would be added."""
 
 import asyncio
 from itertools import groupby

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Builds the models that the operator added by hand (7.3)."""
+"""Builds the models that the operator added by hand."""
 
 from typing import Literal
 lazy from collections.abc import Collection, Mapping

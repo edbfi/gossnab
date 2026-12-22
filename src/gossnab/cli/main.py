@@ -10,7 +10,7 @@ from typing import cast
 from gossnab.config.load import CONFIG_VARIABLE, SettingsError, load_settings
 from gossnab.storage.lock import DirectoryError, lock_directory
 
-# Only the server needs Granian (15.2).
+# Only the server needs Granian.
 lazy from gossnab.cli.check import check
 lazy from gossnab.cli.serve import serve
 
@@ -31,7 +31,7 @@ def main() -> None:
     arguments = cast("dict[str, str | None]", vars(parser.parse_args()))
     config = arguments["config"]
 
-    # The worker is a new process and loads the same file again (ARC-7).
+    # The worker is a new process and loads the same file again.
     if config == "":
         raise SystemExit("gossnab: --config: must not be empty")
     if config is not None:

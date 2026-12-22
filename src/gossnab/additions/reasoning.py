@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Derives an entry's reasoning settings from public metadata (7.5)."""
+"""Derives an entry's reasoning settings from public metadata."""
 
 from gossnab.catalog.general import Thinking
 lazy from gossnab.catalog.sections import Section
@@ -9,7 +9,7 @@ LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 
 
 def derive_thinking(section: Section, record: Record) -> Thinking | None:
-    """Return the settings, or None if the record has none that can be used (THK-5)."""
+    """Return the settings, or None if the record has none that can be used."""
     efforts = record.efforts or ()
     zero_allowed = record.toggle or "none" in efforts
     if not LEVELS.isdisjoint(efforts):

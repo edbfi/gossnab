@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Derives the general entry of a Codex model from its client template (8.5)."""
+"""Derives the general entry of a Codex model from its client template."""
 
 import msgspec
 from msgspec import Raw
@@ -45,6 +45,6 @@ def build_entry(section: str, template: Template, max_output_tokens: int | None)
         "thinking": {name: some for name, some in (("levels", levels), ("modes", modes)) if some},
         "native_capabilities": {"web_search": search} if isinstance(search, bool) else None,
     }
-    # Absent rather than null (BLD-1).
+    # Absent rather than null.
     present = {name: value for name, value in entry.items() if value is not None}
     return Raw(msgspec.json.encode(present))

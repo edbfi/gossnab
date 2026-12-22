@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides whether CPA may be called, and with which key (9.1)."""
+"""Decides whether CPA may be called, and with which key."""
 
 import logging
 import os
@@ -13,7 +13,7 @@ from msgspec import Struct
 from gossnab.config.keys import parse_key
 lazy from gossnab.config.settings import Cpa, Secret
 
-# CPA blocks an address for 30 minutes after 5 failed logins (KEY-2).
+# CPA blocks an address for 30 minutes after 5 failed logins.
 FORBIDDEN_WAIT = 35 * 60.0
 UNAVAILABLE_WAIT = 3600.0
 
@@ -31,11 +31,11 @@ REJECTED = Trouble(code="cpa_auth_rejected", reason="CPA rejected the management
 
 
 class CallsStoppedError(Exception):
-    """CPA must not be called at the moment. Asking again every minute is free (KEY-4)."""
+    """CPA must not be called at the moment. Asking again every minute is free."""
 
 
 class KeyGuard:
-    """Remembers what CPA said about the key, for everything that uses it (KEY-1)."""
+    """Remembers what CPA said about the key, for everything that uses it."""
 
     def __init__(self, cpa: Cpa, monotonic: Callable[[], float]) -> None:
         self.trouble: Trouble | None = None
@@ -93,7 +93,7 @@ class KeyGuard:
         return CallsStoppedError(trouble.reason)
 
     def _read(self) -> Secret:
-        """Return the current key, or raise ValueError without quoting the file (CFG-4)."""
+        """Return the current key, or raise ValueError without quoting the file."""
         if self._cpa.key_file is None:
             assert self._cpa.key is not None  # load_settings requires one of them
             return self._cpa.key
