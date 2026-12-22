@@ -22,13 +22,15 @@ Gossnab serves CLIProxyAPI's (CPA's) model catalogs with newly released models a
 - Run `uv run prek install` once. `uv run prek run --all-files --hook-stage manual` runs what CI runs.
 - Fix type errors properly; blanket suppressions are rejected.
 - Test behaviour, not libraries, log wording or internal steps.
+- New source files start with the SPDX line of the others.
 - Conventional Commits, signed off (`git commit -s`), through a PR. CI follows [`edbfi-ci`](https://github.com/edbfi/edbfi-ci).
 
 ## Releasing
 
 Only when the owner asks: publishing a release ships a Docker image.
 
-1. Set the version with `uv version X.Y.Z` in a PR, and merge it.
+1. Set the version with `uv version X.Y.Z` in a PR, merge it, and wait for `ci-ok` on `main`.
 2. Run `live.yml` while that commit is the newest on `main`, and check that the run used it. `contract` must pass.
-3. `gh release create X.Y.Z --title vX.Y.Z --target <commit> --generate-notes`. The tag has no `v` and is never moved; fix a mistake with a new version.
-4. Run `call-update` in [`gossnab-docker`](https://github.com/edbfi/gossnab-docker).
+3. Check that the tag is new: `git ls-remote --tags origin X.Y.Z` prints nothing.
+4. `gh release create X.Y.Z --title vX.Y.Z --target <commit> --generate-notes`. The tag has no `v` and is never moved; fix a mistake with a new version.
+5. Run `call-update` in [`gossnab-docker`](https://github.com/edbfi/gossnab-docker).

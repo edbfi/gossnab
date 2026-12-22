@@ -24,7 +24,9 @@ NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
         (1, 5, 600, 60),  # honoured up to an hour
     ],
 )
-def test_wait(failures: int, interval: float, retry_after: float | None, expected: float) -> None:
+def test_the_wait_before_the_next_request(
+    failures: int, interval: float, retry_after: float | None, expected: float
+) -> None:
     asked = None if retry_after is None else retry_after * MINUTE
     waits = [next_wait(failures, interval * MINUTE, asked, random) for random in (0, 0.5, 1)]
     # Jitter must not undercut Retry-After.

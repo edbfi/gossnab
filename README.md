@@ -70,7 +70,7 @@ flowchart LR
 
 - **Official wins.** Once a model's official entry arrives, Gossnab drops its own.
 - **Codex models depend on your plan,** so they are added only if your own accounts have them. This needs a [management key](#with-a-management-key).
-- **Failures are harmless.** If a source is down, Gossnab serves what it had. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
+- **Failures are harmless.** If a source is down, Gossnab serves what it had; after a day, added Codex models are withdrawn, because nothing confirms them any more. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
 
 ## With a management key
 
