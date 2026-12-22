@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Codex models from connected accounts to both catalogs, with a fake CPA."""
+
+import json
+import logging
+import os
+from pathlib import Path
+from unittest.mock import patch
+lazy from collections.abc import Awaitable, Callable
+
+from litestar.testing import TestClient
+from tests.support.catalogs import general
+from tests.support.cpa import Account, FakeCpa
+from tests.unit.codex.samples import template
+lazy import pytest
+lazy from tests.support.world import World, with_cpa
+
+from gossnab.catalog.client import check_client_catalog
+from gossnab.service.problems import current_problems
+from gossnab.web.app import create_app
+
+NEW = "gpt-example"
+LISTING = "GET /v8/management/credentials"
+CALL = "POST /v8/management/requests/api-call"
+
+
+def client(*slugs: str) -> bytes:
+    """Return an official client catalog whose templates have every field that is required."""
+    return json.dumps({"models": [template(slug) for slug in ("gpt-official", *slugs)]}).encode()
+
+
+def with_accounts(directory: Path, test: Callable[[World, FakeCpa], Awaitable[None]]) -> None:
+    async def prepared(world: World, cpa: FakeCpa) -> None:
+        world.fake.documents["/primary/client"] = client()
+        _ = await world.check()
+        await test(world, cpa)
+
+    with_cpa(directory, prepared)
+
+
+def test_8_3_and_8_5_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        assert await world.ask() == 3600
+        assert world.served("codex-plus") == ["model-a", "model-b", NEW]
+        assert world.served("codex-pro") == ["model-a", "model-b"]
+        assert world.templates() == ["gpt-official", NEW]
+        publication = world.service.builder.publication
+        assert publication.client is not None
+        check_client_catalog(publication.client.body)
+        assert cpa.requests == [LISTING, CALL]
+        [call] = cpa.relayed
+        assert call == {
+            "auth_index": "index-anna",
+            "method": "GET",
+            "url": "https://chatgpt.com/backend-api/codex/models?client_version=1.2.3",
+            "header": {
+                "Accept": "application/json",
+                "Authorization": "Bearer $TOKEN$",
+                "Chatgpt-Account-Id": "account-anna",
+                "Originator": "codex_cli_rs",
+                "User-Agent": "codex_cli_rs/1.2.3",
+            },
+        }
+        assert not current_problems(world.service)
+
+    with_accounts(tmp_path, test)
+
+
+def test_examples_8_to_10_all_accounts_of_a_tier_decide(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        anna, bob = Account("anna", "plus", template(NEW)), Account("bob", "plus")
+        cpa.accounts = [anna, bob]
+        _ = await world.ask()
+        assert NEW not in world.served("codex-plus")
+        bob.models = [template(NEW)]
+        _ = await world.ask(60)
+        assert NEW in world.served("codex-plus")
+        bob.status = 503
+        _ = await world.ask(60)
+        assert NEW in world.served("codex-plus")
+        assert current_problems(world.service) == ["codex_incomplete"]
+        # A restart during the outage changes nothing (example 10).
+        async with world.restart().running():
+            assert NEW in world.served("codex-plus")
+        _ = await world.check(0)
+        _ = await world.ask(22 * 60)
+        assert NEW in world.served("codex-plus")
+        _ = await world.ask(60)
+        assert NEW not in world.served("codex-plus")
+        assert world.templates() == ["gpt-official"]
+
+    with_accounts(tmp_path, test)
+
+
+def test_examples_11_and_12_a_rejected_key_stops_passes_and_evidence_expires(
+    tmp_path: Path,
+) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        _ = await world.ask()
+        cpa.key = "changed"
+        cpa.requests.clear()
+        for _ in range(3):
+            assert await world.ask(60) == 60
+        assert await world.notify() >= 0
+        assert cpa.requests == [LISTING]
+        assert NEW in world.served("codex-plus")
+        # Only the deadline makes this build happen (ARC-2).
+        world.now = world.now.replace(day=world.now.day + 1)
+        _ = await world.service.builder.step()
+        assert NEW not in world.served("codex-plus")
+
+    with_accounts(tmp_path, test)
+
+
+def test_examples_18_and_19_official_documents_take_over(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [
+            Account("anna", "plus", template(NEW)),
+            Account("bob", "pro", template(NEW)),
+        ]
+        _ = await world.ask()
+        world.fake.documents["/primary/general"] = general(codex_plus=[NEW])
+        _ = await world.check()
+        assert world.served("codex-plus") == [NEW]
+        assert NEW in world.served("codex-pro")
+        assert world.templates() == ["gpt-official", NEW]
+        world.fake.documents["/primary/client"] = client(NEW)
+        _ = await world.check()
+        assert world.templates() == ["gpt-official", NEW]
+        assert NEW not in world.served("codex-pro")
+
+    with_accounts(tmp_path, test)
+
+
+def test_cdx_23_an_invalid_client_catalog_costs_all_codex_additions(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        with patch("gossnab.assembly.build.check_client_catalog", side_effect=ValueError):
+            _ = await world.ask()
+        assert world.templates() == ["gpt-official"]
+        assert NEW not in world.served("codex-plus")
+        assert current_problems(world.service) == ["build_failed"]
+
+    with_accounts(tmp_path, test)
+
+
+def test_man_4_a_manual_model_replaces_the_confirmed_one(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        world.configuration += (
+            f'[[models]]\nsection = "codex-plus"\nid = "{NEW}"\n'
+            "entry = { context_length = 10, max_completion_tokens = 5 }\n"
+        )
+        _ = world.restart()
+        _ = await world.check()
+        _ = await world.ask()
+        assert world.served("codex-plus") == ["model-a", "model-b", NEW]
+        # Without a selected addition the template is not published (CDX-22).
+        assert world.templates() == ["gpt-official"]
+
+    with_accounts(tmp_path, test)
+
+
+def test_cdx_1_and_16_problems_are_named_without_naming_accounts(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        revealing = template(NEW, description="Made for anna@example.org")
+        cpa.accounts = [Account("anna", "plus", revealing), Account("bob", None)]
+        _ = await world.ask()
+        assert current_problems(world.service) == ["codex_plan_unknown", "codex_withheld"]
+        assert NEW not in world.served("codex-plus")
+
+    with_accounts(tmp_path, test)
+
+
+def test_cdx_10_a_failed_listing_keeps_the_evidence(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        _ = await world.ask()
+        cpa.status = 500
+        assert await world.ask(60) == 60  # tried again sooner than after an hour
+        assert NEW in world.served("codex-plus")
+        assert current_problems(world.service) == ["codex_incomplete"]
+
+    with_accounts(tmp_path, test)
+
+
+def test_cdx_17_the_first_pass_waits_for_its_sources(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        _ = world.restart()
+        assert await world.ask() < 60
+        assert not cpa.requests
+
+    with_cpa(tmp_path, test)
+
+
+def test_prv_1_nothing_names_an_account(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setenv("GOSSNAB_DATA_DIR", str(tmp_path))
+
+    async def test(world: World, cpa: FakeCpa) -> None:
+        revealing = template("gpt-anna", description="for account-anna")
+        cpa.accounts = [
+            Account("anna", "plus", template(NEW), revealing),
+            Account("carla", "pro"),
+        ]
+        cpa.accounts[1].status = 401
+        _ = await world.ask()
+        # Not started: only what the endpoints show matters here.
+        http = TestClient(create_app(world.service))
+        shown = [http.get(path).text for path in ("/status", "/health", "/models.json")]
+        shown += [
+            http.get("/codex_client_models.json").text,
+            caplog.text,
+            repr(world.service.codex),
+        ]
+        shown += [path.read_text() for path in map(Path, os.scandir(tmp_path))]
+        assert any(NEW in text for text in shown)
+        for name in ("anna", "carla"):
+            assert not [text for text in shown if name in text]
+
+    with_accounts(tmp_path, test)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_example_23_the_module_is_active_unless_it_is_switched_off(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, enabled: bool
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    async def test(world: World, _: FakeCpa) -> None:
+        if not enabled:
+            world.configuration += "[codex]\nenabled = false\n"
+        async with world.restart().running():
+            assert (world.service.codex is not None) == enabled
+        assert ("Codex module is active" in caplog.text) == enabled
+
+    with_cpa(tmp_path, test)

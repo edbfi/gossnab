@@ -15,6 +15,7 @@ from gossnab.net.fetch import ETAG
 from gossnab.sources.models_dev import check_metadata
 from gossnab.storage.atomic import replace_file
 lazy from gossnab.catalog.holds import GeneralSnapshot
+lazy from gossnab.codex.evidence import Evidence
 lazy from gossnab.sources.models_dev import MetadataSnapshot
 lazy from gossnab.sources.ultra_page import UltraSnapshot
 
@@ -22,6 +23,7 @@ GENERAL = "official-general.json"
 CLIENT = "official-client.json"
 METADATA = "metadata.json"
 ULTRA = "ultra.json"
+CODEX = "codex.json"
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,11 @@ class MetadataFile(Struct, frozen=True, kw_only=True):
 class UltraFile(Struct, frozen=True, kw_only=True):
     format: Literal[1]
     snapshot: UltraSnapshot
+
+
+class CodexFile(Struct, frozen=True, kw_only=True):
+    format: Literal[1]
+    evidence: Evidence
 
 
 def load_general(directory: Path) -> GeneralSnapshot | None:
@@ -94,6 +101,17 @@ def load_ultra(directory: Path) -> UltraSnapshot | None:
 def save_ultra(directory: Path, snapshot: UltraSnapshot) -> None:
     """Store the snapshot, or raise OSError."""
     replace_file(directory / ULTRA, msgspec.json.encode(UltraFile(format=1, snapshot=snapshot)))
+
+
+def load_codex(directory: Path) -> Evidence | None:
+    """Return the stored evidence. Every build judges its templates again (CDX-20)."""
+    file = _load(directory / CODEX, CodexFile, lambda _: None)
+    return file and file.evidence
+
+
+def save_codex(directory: Path, evidence: Evidence) -> None:
+    """Store the evidence, or raise OSError."""
+    replace_file(directory / CODEX, msgspec.json.encode(CodexFile(format=1, evidence=evidence)))
 
 
 def _check_general(file: GeneralFile) -> None:

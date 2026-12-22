@@ -5,14 +5,13 @@ import asyncio
 import json
 from datetime import timedelta
 from unittest.mock import patch
-lazy from collections.abc import Awaitable, Callable
 lazy from pathlib import Path
 
 import pytest
 from litestar.testing import AsyncTestClient
 from tests.support.catalogs import general, metadata, model
-from tests.support.cpa import FakeCpa, catalogs, fake_cpa
-from tests.support.world import World, scenario
+from tests.support.cpa import FakeCpa, catalogs
+from tests.support.world import World, key_path, with_cpa
 
 from gossnab.cpa.key import CallsStoppedError
 from gossnab.net.fetch import open_session
@@ -21,27 +20,6 @@ from gossnab.service.problems import current_problems
 from gossnab.web.app import create_app
 
 RELOAD = "POST /v8/management/models/refresh"
-
-
-def key_path(directory: Path) -> Path:
-    return directory.with_name(f"{directory.name}.key")
-
-
-def with_cpa(
-    directory: Path, test: Callable[[World, FakeCpa], Awaitable[None]], key: str | None = "right"
-) -> None:
-    """Run a scenario with [cpa] configured and this key in its file."""
-    key_file = key_path(directory)
-    if key is not None:
-        _ = key_file.write_text(key)
-
-    async def run(world: World) -> None:
-        async with fake_cpa() as cpa:
-            world.configuration = f'[cpa]\nurl = "{cpa.url}"\nkey_file = "{key_file}"\n'
-            _ = world.restart()
-            await test(world, cpa)
-
-    scenario(run, directory)
 
 
 async def change(world: World, name: str, minutes: int = 5) -> None:
@@ -292,6 +270,7 @@ def test_5_2_a_running_service_reloads_once_with_everything(tmp_path: Path) -> N
             await asyncio.sleep(0.02 if seconds <= 2 else 60)
 
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-new")])
+        world.configuration += "[codex]\nenabled = false\n"
         service = world.restart(Clock(sleep=sleep))
         async with asyncio.timeout(5), service.running():
             await cpa.arrived(1)
@@ -307,6 +286,7 @@ def test_5_2_a_poll_that_breaks_counts_as_failed(tmp_path: Path) -> None:
         async def sleep(seconds: float) -> None:
             await asyncio.sleep(0.02 if seconds <= 2 else 60)
 
+        world.configuration += "[codex]\nenabled = false\n"
         service = world.restart(Clock(sleep=sleep))
         with patch.object(service.sources, "check_ultra", side_effect=RuntimeError):
             async with asyncio.timeout(5), service.running():

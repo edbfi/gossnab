@@ -2,7 +2,7 @@
 """Selects the Codex additions of a build, and explains what was left out (8.4, 8.5)."""
 
 from typing import Literal
-lazy from collections.abc import Mapping
+lazy from collections.abc import Collection, Mapping
 lazy from datetime import datetime
 
 import msgspec
@@ -60,12 +60,14 @@ def select_codex(
     client: ClientSnapshot | None,
     *,
     sections: Mapping[str, CodexSection],
+    manual: Mapping[str, Collection[str]],
     now: datetime,
 ) -> CodexSelection:
     """Select from stored evidence, judged by the current official documents.
 
     `evidence` is None while the module is inactive (CDX-19), and when a build is repeated because
-    the merged client catalog was not valid (CDX-23).
+    the merged client catalog was not valid (CDX-23). `manual` has the IDs that the operator added
+    by section. They come first and need no template (MAN-4, CDX-21).
     """
     tiers = {name: tier for name, tier in live_tiers(evidence, now).items() if tier.models}
     if evidence is None or client is None:
@@ -86,6 +88,8 @@ def select_codex(
                 reason = "official"
                 if slug not in exclude:
                     listed.add(slug)
+            elif slug in manual.get(section, ()):
+                continue
             elif slug in exclude:
                 reason = "excluded"
             else:

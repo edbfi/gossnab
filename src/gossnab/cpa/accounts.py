@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Asks connected Codex accounts, through CPA, which models they have (8.3)."""
+
+import asyncio
+from contextlib import suppress
+
+import msgspec
+from msgspec import Struct
+
+from gossnab.codex.accounts import read_listing
+from gossnab.codex.evidence import Outcome, read_answer
+from gossnab.net.fetch import FetchError
+from gossnab.sources.table import MIB
+lazy from gossnab.codex.accounts import Account, Listing
+lazy from gossnab.cpa.client import Calls
+
+# Never derived from anything: CPA sends a real token to whatever address it is given (CDX-2).
+MODELS_URL = "https://chatgpt.com/backend-api/codex/models?client_version="
+CALL_SECONDS = 20.0
+PASS_SECONDS = 120.0
+LISTING_BYTES = 4 * MIB
+ANSWER_BYTES = 16 * MIB
+
+
+class Pass(Struct, frozen=True, kw_only=True):
+    """What one pass learned. It holds identifiers and is not kept (PRV-1)."""
+
+    listing: Listing
+    # One for each account in the listing.
+    outcomes: tuple[Outcome, ...]
+
+
+async def ask_accounts(calls: Calls, version: str) -> Pass:
+    """Ask every account once; raise FetchError or ValueError if CPA does not list them."""
+    end = asyncio.get_running_loop().time() + PASS_SECONDS
+    # Alone, so that a wrong key costs one failed login (KEY-5).
+    answer = await calls.send("GET", "credentials", deadline=CALL_SECONDS, max_bytes=LISTING_BYTES)
+    if answer.status != 200:
+        raise FetchError(f"unexpected HTTP status {answer.status}")
+    listing = await asyncio.to_thread(read_listing, answer.body)
+    # An account without an answer in time is incomplete (CDX-3).
+    outcomes = [Outcome(plan=account.plan, answer=None) for account in listing.accounts]
+
+    async def ask(index: int, account: Account) -> None:
+        outcomes[index] = await _ask(calls, account, version)
+
+    with suppress(TimeoutError):
+        async with asyncio.timeout_at(end), asyncio.TaskGroup() as tasks:
+            for index, account in enumerate(listing.accounts):
+                _ = tasks.create_task(ask(index, account))
+    return Pass(listing=listing, outcomes=tuple(outcomes))
+
+
+async def _ask(calls: Calls, account: Account, version: str) -> Outcome:
+    request = {
+        "auth_index": account.auth_index.reveal(),
+        "method": "GET",
+        "url": MODELS_URL + version,
+        "header": {
+            "Accept": "application/json",
+            "Authorization": "Bearer $TOKEN$",  # CPA fills this in
+            "Chatgpt-Account-Id": account.account_id.reveal(),
+            "Originator": "codex_cli_rs",
+            "User-Agent": f"codex_cli_rs/{version}",
+        },
+    }
+    try:
+        answer = await calls.send(
+            "POST",
+            "requests/api-call",
+            json=msgspec.json.encode(request),
+            deadline=CALL_SECONDS,
+            max_bytes=ANSWER_BYTES,
+        )
+        if answer.status != 200:
+            return Outcome(plan=account.plan, answer=None)
+        models = await asyncio.to_thread(read_answer, answer.body)
+    except FetchError, ValueError:
+        return Outcome(plan=account.plan, answer=None)
+    return Outcome(plan=account.plan, answer=models)

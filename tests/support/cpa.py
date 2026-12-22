@@ -2,6 +2,7 @@
 """A fake CPA whose management API logs in, locks out and reloads like the real one."""
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from typing import cast
 lazy from collections.abc import AsyncGenerator
@@ -24,6 +25,33 @@ def catalogs(**changes: dict[str, object]) -> dict[str, object]:
     }
 
 
+class Account:
+    """A connected Codex account. Every identifier contains its name."""
+
+    def __init__(self, name: str, plan: str | None, *models: dict[str, object]) -> None:
+        self.name: str = name
+        self.plan: str | None = plan
+        self.models: list[dict[str, object]] = list(models)
+        # What the Codex service answers.
+        self.status: int = 200
+        self.index: str = f"index-{name}"
+
+    def listed(self) -> dict[str, object]:
+        """Return the account as CPA lists it (Appendix A)."""
+        token = {"chatgpt_account_id": f"account-{self.name}"}
+        return {
+            "id": f"codex-{self.name}.json",
+            "name": f"codex-{self.name}.json",
+            "auth_index": self.index,
+            "provider": "codex",
+            "disabled": False,
+            "status": "active",
+            "account_type": "oauth",
+            "email": f"{self.name}@example.org",
+            "id_token": token if self.plan is None else token | {"plan_type": self.plan},
+        }
+
+
 class FakeCpa:
     def __init__(self) -> None:
         self.url: str = ""
@@ -35,6 +63,9 @@ class FakeCpa:
         # Answers a request that has logged in.
         self.status: int = 200
         self.answer: dict[str, object] = catalogs()
+        self.accounts: list[Account] = []
+        # What Gossnab asked CPA to send, in the order in which it arrived.
+        self.relayed: list[dict[str, object]] = []
         # While cleared, requests wait after they have arrived.
         self.open: asyncio.Event = asyncio.Event()
         self.open.set()
@@ -62,7 +93,17 @@ class FakeCpa:
             self.failed_logins += 1
             return web.json_response({"error": "invalid management key"}, status=401)
         self.failed_logins = 0
+        if self.status == 200 and request.path.endswith("/credentials"):
+            return web.json_response({"files": [account.listed() for account in self.accounts]})
+        if self.status == 200 and request.path.endswith("/api-call"):
+            return self._relay(cast("dict[str, object]", await request.json()))
         return web.json_response(self.answer, status=self.status)
+
+    def _relay(self, call: dict[str, object]) -> web.Response:
+        self.relayed.append(call)
+        account = next(a for a in self.accounts if a.index == call["auth_index"])
+        body = json.dumps({"models": account.models})
+        return web.json_response({"status_code": account.status, "header": {}, "body": body})
 
 
 @asynccontextmanager

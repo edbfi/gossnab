@@ -30,12 +30,13 @@ def current_problems(service: Service) -> list[str]:
     everything = [poller for group in pollers.values() for poller in group]
     others = {
         "section_held": snapshot is not None and bool(snapshot.holds),
-        "storage_failed": any(poller.storage_failed for poller in everything),
+        "storage_failed": any(poller.saver.failed for poller in everything)
+        or (service.codex is not None and service.codex.saver.failed),
         "build_failed": service.builder.failed,
         "task_failing": any(task.failing for task in service.tasks),
     }
     problems += [code for code, applies in others.items() if applies]
-    return problems + _management_problems(service)
+    return problems + _management_problems(service) + _codex_problems(service)
 
 
 def _management_problems(service: Service) -> list[str]:
@@ -43,3 +44,15 @@ def _management_problems(service: Service) -> list[str]:
     result = service.notifier and service.notifier.result
     codes = [trouble and trouble.code, result and result.problem]
     return list(dict.fromkeys(code for code in codes if code))
+
+
+def _codex_problems(service: Service) -> list[str]:
+    if service.codex is None:
+        return []
+    report = service.builder.report
+    found = {
+        "codex_incomplete": service.codex.incomplete or service.codex.error is not None,
+        "codex_plan_unknown": service.codex.plan_unknown,
+        "codex_withheld": report is not None and bool(report.codex.withheld),
+    }
+    return [code for code, applies in found.items() if applies]

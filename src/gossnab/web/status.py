@@ -56,6 +56,7 @@ def status_handler(service: Service) -> HTTPRouteHandler:
             "held_sections": _held({} if general is None else general.holds),
             "held_providers": _held({} if metadata is None else metadata.holds),
             "management": _management(service),
+            "codex": _codex(service),
             "added": [] if report is None else added(report),
             "left_out": [] if report is None else left_out(report, automatic),
         }
@@ -80,6 +81,23 @@ def _source(poller: Checked) -> dict[str, object]:
 
 def _held(holds: Mapping[str, Held]) -> dict[str, object]:
     return {name: {"reason": hold.reason, "since": hold.since} for name, hold in holds.items()}
+
+
+def _codex(service: Service) -> dict[str, object]:
+    module = service.codex
+    if module is None:
+        return {"state": "inactive"}
+    checked = "pending" if module.last_pass is None else "ok"
+    tiers = module.evidence.tiers.values() if module.evidence else ()
+    return {
+        "state": "failing" if module.error else checked,
+        "error": module.error,
+        "client_version": module.version,
+        "last_pass": module.last_pass,
+        "next_pass": module.next_pass,
+        # Not for each tier, as that would tell which plans the accounts have.
+        "evidence_until": min((tier.until for tier in tiers), default=None),
+    }
 
 
 def _management(service: Service) -> dict[str, object]:

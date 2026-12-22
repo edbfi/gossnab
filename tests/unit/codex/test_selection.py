@@ -38,7 +38,7 @@ def test_8_4_a_confirmed_model_is_in_both_catalogs() -> None:
 
 def test_cdx_19_nothing_without_evidence_or_official_templates() -> None:
     assert select(None) == CodexSelection()
-    assert select_codex(BOTH, {}, None, sections={}, now=NOW) == CodexSelection()
+    assert select_codex(BOTH, {}, None, sections={}, manual={}, now=NOW) == CodexSelection()
 
 
 def test_example_12_the_deadline_is_when_the_first_tier_expires() -> None:

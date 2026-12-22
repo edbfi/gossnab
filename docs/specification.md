@@ -479,7 +479,7 @@ For each tier:
 - **CDX-10** If the credentials request itself fails, all tiers count as incomplete.
 - **CDX-19** Stored evidence is ignored while the module is inactive.
 
-A model is added to a tier when the evidence confirms it, it is not official in that section, it is not excluded for it, and it is among the first 10 by ID.
+A model is added to a tier when the evidence confirms it, it is not official in that section, it is not excluded for it, and it is among the first 10 by ID. A model whose template is withheld does not use up a place.
 
 **Only models without an official client template qualify.** An official template means the maintainers know the model and chose its tiers. `gpt-5.5` still has a visible template for every plan, although it was removed from all Codex sections in October **[V]**; without this rule, Gossnab would bring it back.
 
@@ -498,7 +498,7 @@ The client template is appended to the client catalog after all official templat
 
 Template rules:
 
-- **CDX-11** A template field is published only if it also occurs, with the same JSON type, in at least one current official template. The check is recursive for objects; objects in lists are compared with objects in the same official list. This removes unexpected fields without a hand-maintained list. `upgrade` and `availability_nux`, which hold promotional messages, are always set to `null`. They MUST NOT be left out: CPA's source notes that Codex rejects the **entire** catalog if they are missing **[V]**. If a field is `null` in every official template, a different type is replaced by `null` instead of being dropped.
+- **CDX-11** A template field is published only if it also occurs, with the same JSON type, in at least one current official template. The check is recursive for objects; objects in lists are compared with objects in the same official list. This removes unexpected fields without a hand-maintained list. List items of a type that no official list has there are dropped too. `upgrade` and `availability_nux`, which hold promotional messages, are always set to `null`. They MUST NOT be left out: CPA's source notes that Codex rejects the **entire** catalog if they are missing **[V]**. If a field is `null` in every official template, a different type is replaced by `null` instead of being dropped.
 - **CDX-24** After that filtering, at every build, these fields MUST be present: those in `CLI-2`, `apply_patch_tool_type`, `tool_mode`, `use_responses_lite`, `supports_reasoning_effort_updates`, `upgrade`, `availability_nux`, and `model_messages` with a non-empty string `instructions_template`. Otherwise the template is withheld and reported as `template_incomplete`. The list comes from CPA's source **[V]**. Requiring every field that official templates share would be too strict: it would have blocked `gpt-6.3-astra`, which arrived without a field all others had **[V]**.
 - **CDX-12** After that filtering, the accounts of one pass must agree, across all tiers. The template from the newest pass that returned the slug replaces older ones everywhere. If two accounts in a pass return different templates for a slug, it is withheld and reported as `template_mismatch`. A difference could mean account-specific content.
 - **CDX-16** Before anything is stored or published, every key and string in a template, including the slug, is searched for the identifiers of all listed credentials: account ID, email, `auth_index`, `id` and `name`. The search ignores case and skips identifiers shorter than 6 characters. A match withholds the model. The report gives only the code `identifier_found`, never the slug or the match.
@@ -584,7 +584,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 - additions: section, ID, origin (`metadata`, `manual`, `codex`), donor section, release date and notes such as `thinking_unknown`;
 - rejected candidates **released on or after `released_after`**, or without a readable date, with reason code;
 - manual models that are superseded or failing;
-- management and Codex state.
+- management and Codex state: when accounts were last asked and will be asked again, the stated client version, and until when the oldest evidence counts.
 
 It MUST NOT include secrets, account identifiers, account counts per plan, or raw upstream error bodies.
 
@@ -666,7 +666,7 @@ CPA's management key gives full control of CPA, and CPA has no restricted key **
 ### 12.2 Privacy
 
 - **PRV-1** Account IDs, `auth_index`, emails and file names stay in memory for the duration of one pass. They MUST NOT be stored, logged or shown.
-- **PRV-2** Stored Codex evidence contains only tier, confirmed models, templates, validated output limits, observed plan names and times.
+- **PRV-2** Stored Codex evidence contains only tiers, confirmed models, templates, validated output limits, times, and whether `CDX-16` withheld a model.
 - **PRV-4** The README explains that the Codex module makes one read-only request per account every hour through CPA, and how to switch it off.
 - **PRV-3** No telemetry. Gossnab contacts only the hosts in section 6.1 and the configured CPA.
 
@@ -788,9 +788,13 @@ gossnab/
       reasoning.py      reasoning settings (7.5)
     codex/            Codex rules
       plans.py          plans and tiers (8.2)
+      accounts.py       which accounts are asked (8.3)
+      version.py        the client version (8.6)
       evidence.py       from answers to evidence (8.3, 8.4)
       templates.py      filtering, agreement, identifiers (8.5)
       entries.py        general entries from templates (8.5)
+      selection.py      what a build adds from evidence (8.4, 8.5)
+      json_types.py     types of undecoded JSON values
     assembly/         the pure build
       build.py          one build and its fallbacks
       merge.py          order and merging (7.6)
@@ -813,6 +817,8 @@ gossnab/
       supervisor.py     keeping a task running (ARC-4)
       sources.py        the pollers of all sources, and the input of a build
       polling.py        source polling
+      saving.py         writing files in the background
+      codex.py          when accounts are asked, and their evidence
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication

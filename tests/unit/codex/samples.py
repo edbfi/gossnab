@@ -110,7 +110,9 @@ def select(
     sections = {
         name: CodexSection(exclude=frozenset(excluded.get(name, frozenset()))) for name in CODEX
     }
-    return select_codex(evidence, listed, official or client(), sections=sections, now=now)
+    return select_codex(
+        evidence, listed, official or client(), sections=sections, manual={}, now=now
+    )
 
 
 def added(selection: CodexSelection) -> dict[str, list[str]]:

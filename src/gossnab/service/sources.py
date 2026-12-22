@@ -12,15 +12,18 @@ from gossnab.assembly.build import Confirmation, Inputs
 from gossnab.catalog.general import section_ids
 from gossnab.service.polling import Poller
 from gossnab.sources import table
+from gossnab.sources.codex_version import read_codex_version
 from gossnab.sources.models_dev import read_metadata
 from gossnab.sources.official import GeneralReader, read_client
 from gossnab.sources.ultra_page import VALIDITY, read_ultra_page
 from gossnab.storage import snapshots
 lazy from gossnab.catalog.client import ClientSnapshot
 lazy from gossnab.catalog.holds import GeneralSnapshot
+lazy from gossnab.codex.evidence import Evidence
 lazy from gossnab.config.settings import Settings
 lazy from gossnab.net.fetch import Session
 lazy from gossnab.service.clock import Clock
+lazy from gossnab.sources.codex_version import CodexVersion
 lazy from gossnab.sources.models_dev import MetadataSnapshot
 lazy from gossnab.sources.table import Source
 lazy from gossnab.sources.ultra_page import UltraSnapshot
@@ -36,6 +39,7 @@ class Table(Struct, frozen=True, kw_only=True):
     client: Source = table.CLIENT
     metadata: Source = table.METADATA
     ultra: Source = table.ULTRA_PAGE
+    codex_version: Source = table.CODEX_VERSION
 
 
 class Sources:
@@ -85,6 +89,15 @@ class Sources:
             clock=clock,
         )
 
+        # Only polled for the Codex module. It is cheap to ask again after a restart.
+        self.codex_version: Poller[CodexVersion] = Poller(
+            table.codex_version,
+            reader=lambda: lambda _previous, body, _etag, _now: read_codex_version(body),
+            save=lambda _: None,
+            changed=lambda: None,
+            clock=clock,
+        )
+
     def restore(self) -> None:
         """Load what an earlier run stored."""
         if self._directory is not None:
@@ -104,7 +117,7 @@ class Sources:
             self._changed()
         return wait
 
-    def inputs(self, settings: Settings) -> Inputs:
+    def inputs(self, settings: Settings, evidence: Evidence | None) -> Inputs:
         """Return what to build from."""
         confirmation = None
         if self.ultra.snapshot is not None:
@@ -115,7 +128,8 @@ class Sources:
             client=self.client.snapshot,
             metadata=self.metadata.snapshot,
             confirmation=confirmation,
-            sections=settings.sections.automatic,
+            evidence=evidence,
+            sections=settings.sections,
             models=settings.models,
         )
 
