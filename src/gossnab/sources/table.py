@@ -35,7 +35,7 @@ CLIENT = _official("official-client", "codex_client_models.json")
 METADATA = Source(
     name="models-dev",
     url="https://models.dev/api.json",
-    interval=300,
+    interval=900,
     deadline=45,
     max_bytes=32 * MIB,
 )

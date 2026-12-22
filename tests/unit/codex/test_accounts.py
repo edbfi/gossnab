@@ -36,7 +36,8 @@ def asked(result: Listing) -> list[tuple[str, str, str]]:
     "change",
     [
         {},
-        {"status": "cooling_down", "unavailable": True},
+        # Set if only one model is limited.
+        {"quota_blocked": True, "cooldowns": [{"model": "gpt-example"}]},
         {"disabled": None, "requires_sign_in": None, "use_siwc": None},
         {"id": None, "name": 5, "email": []},
     ],
@@ -44,7 +45,14 @@ def asked(result: Listing) -> list[tuple[str, str, str]]:
 def test_an_account_is_asked(change: dict[str, object]) -> None:
     result = listing(FILE | change)
     assert asked(result) == [("index-1", "account-1", "plus")]
+    assert not result.accounts[0].paused
     assert result.plan_unknown == 0
+
+
+def test_an_account_that_cpa_has_paused_still_counts() -> None:
+    result = listing(FILE | {"unavailable": True})
+    assert asked(result) == [("index-1", "account-1", "plus")]
+    assert result.accounts[0].paused
 
 
 @pytest.mark.parametrize(

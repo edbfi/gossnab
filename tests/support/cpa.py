@@ -34,6 +34,7 @@ class Account:
         self.models: list[dict[str, object]] = list(models)
         # What the Codex service answers.
         self.status: int = 200
+        self.paused: bool = False
         self.index: str = f"index-{name}"
 
     def listed(self) -> dict[str, object]:
@@ -45,6 +46,7 @@ class Account:
             "auth_index": self.index,
             "provider": "codex",
             "disabled": False,
+            "unavailable": self.paused,
             "status": "active",
             "account_type": "oauth",
             "email": f"{self.name}@example.org",
@@ -66,6 +68,9 @@ class FakeCpa:
         self.accounts: list[Account] = []
         # What Gossnab asked CPA to send, in the order in which it arrived.
         self.relayed: list[dict[str, object]] = []
+        # While cleared, those get no answer.
+        self.answering: asyncio.Event = asyncio.Event()
+        self.answering.set()
         # While cleared, requests wait after they have arrived.
         self.open: asyncio.Event = asyncio.Event()
         self.open.set()
@@ -96,7 +101,9 @@ class FakeCpa:
         if self.status == 200 and request.path.endswith("/credentials"):
             return web.json_response({"files": [account.listed() for account in self.accounts]})
         if self.status == 200 and request.path.endswith("/api-call"):
-            return self._relay(cast("dict[str, object]", await request.json()))
+            answer = self._relay(cast("dict[str, object]", await request.json()))
+            _ = await self.answering.wait()
+            return answer
         return web.json_response(self.answer, status=self.status)
 
     def _relay(self, call: dict[str, object]) -> web.Response:

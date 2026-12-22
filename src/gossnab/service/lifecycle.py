@@ -80,7 +80,7 @@ class Service:
                 self.codex.restore()
                 logger.info(
                     "the Codex module is active: it asks every connected account for its models "
-                    + "once an hour; [codex] enabled = false switches it off"
+                    + "every three hours; [codex] enabled = false switches it off"
                 )
             else:
                 logger.info("the Codex module is not active")

@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import msgspec
 import pytest
+from msgspec import structs
 from tests.unit.codex.samples import (
     NOW,
     answered,
@@ -346,3 +347,9 @@ def test_another_status_makes_an_account_incomplete(status: int) -> None:
 def test_an_outcome_shows_no_content() -> None:
     outcome = answered("plus", template(description="someone@example.com"))
     assert "someone" not in repr(outcome)
+
+
+def test_a_stored_time_in_the_future_does_not_delay_the_next_pass() -> None:
+    ahead = structs.replace(collect(answered("plus", "gpt-example")), asked=NOW + HOUR)
+    assert without_future(ahead, NOW).asked is None
+    assert without_future(ahead, NOW + HOUR).asked == NOW + HOUR

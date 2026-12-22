@@ -3,7 +3,7 @@
 
 import asyncio
 from contextlib import suppress
-lazy from collections.abc import Mapping
+lazy from collections.abc import Awaitable, Callable, Mapping
 
 import msgspec
 from msgspec import Struct
@@ -34,8 +34,11 @@ class Pass(Struct, frozen=True, kw_only=True):
     failures: tuple[str, ...]
 
 
-async def ask_accounts(calls: Calls, version: str) -> Pass:
-    """Ask every account once; raise FetchError or ValueError if CPA does not list them."""
+async def ask_accounts(calls: Calls, version: str, asking: Callable[[], Awaitable[None]]) -> Pass:
+    """Ask every account once; raise FetchError or ValueError if CPA does not list them.
+
+    `asking` is awaited before the first request to an account, if there is any.
+    """
     end = asyncio.get_running_loop().time() + PASS_SECONDS
     # Alone, so that a wrong key costs one failed login.
     answer = await calls.send("GET", "credentials", deadline=CALL_SECONDS, max_bytes=LISTING_BYTES)
@@ -43,8 +46,14 @@ async def ask_accounts(calls: Calls, version: str) -> Pass:
         raise FetchError(f"unexpected HTTP status {answer.status}")
     listing = await asyncio.to_thread(read_listing, answer.body)
     # An account without an answer in time is incomplete.
-    outcomes = [Outcome(plan=account.plan, answer=None) for account in listing.accounts]
+    outcomes = [
+        Outcome(plan=account.plan, answer=None, paused=account.paused)
+        for account in listing.accounts
+    ]
     failures = dict.fromkeys(range(len(outcomes)), "no answer in time")
+
+    if any(not account.paused for account in listing.accounts):
+        await asking()
 
     async def ask(index: int, account: Account) -> None:
         try:
@@ -58,7 +67,11 @@ async def ask_accounts(calls: Calls, version: str) -> Pass:
     with suppress(TimeoutError):
         async with asyncio.timeout_at(end), asyncio.TaskGroup() as tasks:
             for index, account in enumerate(listing.accounts):
-                _ = tasks.create_task(ask(index, account))
+                if account.paused:
+                    # Left alone, as another request could prolong the pause.
+                    failures[index] = "paused by CPA"
+                else:
+                    _ = tasks.create_task(ask(index, account))
     return Pass(listing=listing, outcomes=tuple(outcomes), failures=tuple(failures.values()))
 
 

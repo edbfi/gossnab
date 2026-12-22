@@ -43,7 +43,7 @@ def with_accounts(directory: Path, test: Callable[[World, FakeCpa], Awaitable[No
 def test_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
-        assert await world.ask() == 3600
+        assert await world.ask() == 3 * 3600
         assert world.served("codex-plus") == ["model-a", "model-b", NEW]
         assert world.served("codex-pro") == ["model-a", "model-b"]
         assert world.templates() == ["gpt-official", NEW]
@@ -182,6 +182,115 @@ def test_restarts_do_not_lengthen_evidence_from_a_clock_that_ran_ahead(
     with_accounts(tmp_path, test)
 
 
+def test_a_paused_account_is_left_alone_and_keeps_its_models(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW)), Account("carla", "pro")]
+        _ = await world.ask()
+        assert len(cpa.relayed) == 2
+        cpa.accounts[0].paused = True
+        _ = await world.ask(180)
+        assert len(cpa.relayed) == 3  # only the other one
+        assert NEW in world.served("codex-plus")
+        assert "codex_incomplete" in current_problems(world.service)
+        _ = await world.ask(22 * 60)
+        assert NEW not in world.served("codex-plus")
+
+    with_accounts(tmp_path, test)
+
+
+def restarted(world: World) -> None:
+    service = world.restart()
+    service.sources.restore()
+    assert service.codex is not None
+    service.codex.restore()
+
+
+@pytest.mark.parametrize("status", [200, 401])
+def test_a_restart_does_not_ask_the_accounts_again(tmp_path: Path, status: int) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus", template(NEW)), Account("carla", "pro")]
+        cpa.accounts[1].status = status
+        _ = await world.ask()
+        for hours in (2, 1):
+            restarted(world)
+            assert await world.ask(60) == hours * 3600
+        assert len(cpa.relayed) == 2
+        assert NEW in world.served("codex-plus")
+        _ = await world.check(60)
+        _ = await world.ask()
+        assert len(cpa.relayed) == 4
+
+    with_accounts(tmp_path, test)
+
+
+def test_an_interrupted_pass_is_not_repeated_at_once(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus")]
+        cpa.answering.clear()
+        with pytest.raises(TimeoutError):
+            _ = await world.ask(limit=0.5)
+        cpa.answering.set()
+        assert len(cpa.relayed) == 1
+        restarted(world)
+        assert await world.ask() == 3 * 3600
+
+    with_accounts(tmp_path, test)
+
+
+def test_a_pass_without_any_request_does_not_delay_the_next(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus")]
+        cpa.accounts[0].paused = True
+        _ = await world.ask()
+        cpa.accounts[0].paused = False
+        restarted(world)
+        _ = await world.check()
+        _ = await world.ask()
+        assert len(cpa.relayed) == 1
+
+    with_accounts(tmp_path, test)
+
+
+def test_a_withheld_template_stays_withheld_while_an_account_is_paused(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [
+            Account("anna", "plus", template(NEW, description="one")),
+            Account("carla", "plus", template(NEW, description="other")),
+        ]
+        _ = await world.ask()
+        cpa.accounts[0].paused = True
+        for _ in range(3):
+            _ = await world.ask(12 * 60)
+            assert NEW not in world.templates()
+
+    with_accounts(tmp_path, test)
+
+
+def test_a_clock_that_was_set_back_does_not_prolong_the_wait(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus")]
+        _ = await world.ask()
+        restarted(world)
+        assert await world.ask(-2 * 24 * 60) == 3 * 3600
+
+    with_accounts(tmp_path, test)
+
+
+def test_a_paused_account_does_not_block_the_others_of_its_plan(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account(name, "plus", template(NEW)) for name in ("anna", "carla")]
+        _ = await world.ask()
+        cpa.accounts[0].paused = True
+        for _ in range(3):
+            _ = await world.ask(20 * 60)
+            assert NEW in world.served("codex-plus")
+        cpa.accounts[1].models = []
+        _ = await world.ask(180)
+        assert NEW not in world.served("codex-plus")
+
+    with_accounts(tmp_path, test)
+
+
 def test_the_last_version_from_npm_survives_a_restart(tmp_path: Path) -> None:
     async def test(world: World, cpa: FakeCpa) -> None:
         cpa.accounts = [Account("anna", "plus")]
@@ -249,7 +358,7 @@ def test_a_failed_listing_keeps_the_evidence(tmp_path: Path) -> None:
         cpa.accounts = [Account("anna", "plus", template(NEW))]
         _ = await world.ask()
         cpa.status = 500
-        assert await world.ask(60) == 60  # tried again sooner than after an hour
+        assert await world.ask(60) == 60  # tried again sooner than usual
         assert NEW in world.served("codex-plus")
         assert current_problems(world.service) == ["codex_incomplete"]
 
