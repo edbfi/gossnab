@@ -453,11 +453,9 @@ Every hour, and once at startup (wire formats are in Appendix A):
    Accept: application/json
    Authorization: Bearer $TOKEN$
    Chatgpt-Account-Id: <account id>
-   Originator: codex_cli_rs
-   User-Agent: codex_cli_rs/<version>
    ```
 
-   CPA substitutes the token, so Gossnab never sees it. CPA's own model-fetching tool sends the same kind of request **[V]**. Whether these client headers are required is unknown (Q-3).
+   CPA substitutes the token, so Gossnab never sees it. CPA's own model-fetching tool sends the same kind of request **[V]**. It answers the same without the headers that name a client, so Gossnab sends none **[V]**. The account ID is sent because an account can have several workspaces.
 3. Validate the answer: outer status 200, inner status 200, and a `models` list.
 
 Rules:
@@ -1193,9 +1191,9 @@ Each milestone is one or more small PRs. A PR names the requirement IDs it imple
 |---|---|---|
 | **Q-1** | Do generated Copilot additions appear for an account that has the model? The source says yes | Confirm in M2; needs a Copilot account |
 | **Q-2** | Does the Gemini API accept all generated reasoning levels for Helium? | One request per level in M2; needs an API key |
-| **Q-3** | Does the Codex service require the client headers, and does it hide models by version? | Test in M4 with consent; send as little as works |
+| **Q-3** | Does the Codex service require the client headers, and does it hide models by version? | **Answered** with a real account on 2026-12-22: the headers make no difference, and `client_version=0.100.0` got 1 model instead of 13 |
 | **Q-4** | Can Gossnab legally redistribute the merged official data on a public server? | Not needed for private use. Ask the maintainers to add a licence before recommending public hosting |
-| **Q-5** | Do Codex templates legitimately differ between plans? If so, `CDX-12` is too strict | Compare in M4 |
+| **Q-5** | Do Codex templates legitimately differ between plans? If so, `CDX-12` is too strict | Open: needs accounts on two plans. Nine real templates of one account passed every rule when treated as new |
 | **Q-6** | Does CPA list a new Antigravity model for a real account while it reads from Gossnab? The source says yes | Compare CPA's model list before and after switching to Gossnab in M2 |
 | **Q-7** | Does CPA's Ultra path accept `gemini-helium` with each level? | One request per level in M2, only if the owner uses Ultra with CPA |
 
@@ -1262,9 +1260,7 @@ All **[V]** in source. Only the fields Gossnab uses are shown; others are ignore
   "header": {
     "Accept": "application/json",
     "Authorization": "Bearer $TOKEN$",
-    "Chatgpt-Account-Id": "…",
-    "Originator": "codex_cli_rs",
-    "User-Agent": "codex_cli_rs/0.179.0"
+    "Chatgpt-Account-Id": "…"
   }
 }
 ```

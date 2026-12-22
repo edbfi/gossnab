@@ -60,8 +60,6 @@ def test_8_3_and_8_5_a_new_model_reaches_both_catalogs(tmp_path: Path) -> None:
                 "Accept": "application/json",
                 "Authorization": "Bearer $TOKEN$",
                 "Chatgpt-Account-Id": "account-anna",
-                "Originator": "codex_cli_rs",
-                "User-Agent": "codex_cli_rs/1.2.3",
             },
         }
         assert not current_problems(world.service)

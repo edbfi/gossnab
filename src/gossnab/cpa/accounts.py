@@ -60,8 +60,6 @@ async def _ask(calls: Calls, account: Account, version: str) -> Outcome:
             "Accept": "application/json",
             "Authorization": "Bearer $TOKEN$",  # CPA fills this in
             "Chatgpt-Account-Id": account.account_id.reveal(),
-            "Originator": "codex_cli_rs",
-            "User-Agent": f"codex_cli_rs/{version}",
         },
     }
     try:
