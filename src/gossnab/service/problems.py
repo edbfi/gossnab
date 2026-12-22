@@ -21,6 +21,11 @@ def current_problems(service: Service) -> list[str]:
         for code, group in pollers.items()
         if any(now - (p.last_success or service.started_at) > STALE_AFTER for p in group)
     ]
+    metadata = sources.metadata.snapshot
+    if metadata is not None and "metadata_stale" not in problems:
+        # One provider can stay broken while the others arrive.
+        held = metadata.holds.values()
+        problems += ["metadata_stale"] * any(now - hold.since > STALE_AFTER for hold in held)
     snapshot = sources.general.snapshot
     everything = [poller for group in pollers.values() for poller in group]
     others = {

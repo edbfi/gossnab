@@ -14,7 +14,9 @@ OFFICIAL = {"gemini-official-1", "gemini-unlisted-1"}
         ("gemini-plain [Name](/models/gemini-link)", []),
         ("`models/gemini-a` `gemini-a b` `Gemini-A` `gemini-` `gemini-a.`", []),
         ("`/usage`gemini-between`/status`", []),
-        ("```\ngemini-block\n```\na stray ` here\n`gemini-after`", ["gemini-after"]),
+        ("```\n`gemini-block`\n```\na stray ` here\n`gemini-after`", ["gemini-after"]),
+        ("~~~~ md\n`gemini-block`\n~~~\n`gemini-still`\n~~~~\n`gemini-after`", ["gemini-after"]),
+        ("```\n`gemini-never-closed`", []),
     ],
 )
 def test_ult_1_confirms_whole_code_spans_that_are_google_ids(

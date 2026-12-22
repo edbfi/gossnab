@@ -28,7 +28,7 @@ class Inputs(Struct, frozen=True, kw_only=True):
     """Everything a build depends on."""
 
     now: datetime
-    general: GeneralSnapshot
+    general: GeneralSnapshot | None
     client: ClientSnapshot | None
     metadata: MetadataSnapshot | None
     confirmation: Confirmation | None
@@ -36,8 +36,13 @@ class Inputs(Struct, frozen=True, kw_only=True):
     models: tuple[ManualModel, ...]
 
 
+NOTHING = Report(selection=None, faulty=())
+
+
 class Build(Struct, frozen=True, kw_only=True):
-    general: bytes
+    """Each document is None until its official snapshot exists."""
+
+    general: bytes | None
     client: bytes | None
     report: Report
     # When the same inputs would give another result (ARC-2).
@@ -48,40 +53,45 @@ class Build(Struct, frozen=True, kw_only=True):
 
 def build(inputs: Inputs) -> Build:
     """Build with additions, or without any if that goes wrong; raise if even that fails."""
-    try:
-        return _with_additions(inputs)
-    except Exception as error:  # an unforeseen one must not cost the official data either (P-2)
-        return Build(
-            general=_checked(inputs.general.sections),
-            client=_client(inputs),
-            report=Report(selection=None, faulty=()),
-            deadline=None,
-            failure=error,
-        )
-
-
-def _with_additions(inputs: Inputs) -> Build:
-    providers: Mapping[str, Provider] = inputs.metadata.providers if inputs.metadata else {}
+    client = None if inputs.client is None else bytes(inputs.client.document)
+    if inputs.general is None:
+        return Build(general=None, client=client, report=NOTHING, deadline=None)
+    official = inputs.general.sections
     confirmation = inputs.confirmation
     if confirmation is not None and inputs.now >= confirmation.until:
         confirmation = None
-    selection = select_additions(
-        inputs.general.sections,
+    deadline = None if confirmation is None else confirmation.until
+    try:
+        selection = _select(inputs, official, confirmation)
+        if selection.next_release is not None:
+            deadline = min(deadline or selection.next_release, selection.next_release)
+        sound, faulty = _sort_out(selection)
+        entries = {name: [addition.entry for addition in added] for name, added in sound.items()}
+        return Build(
+            general=_checked(append(official, entries)),
+            client=client,
+            report=Report(selection=selection, faulty=faulty),
+            deadline=deadline,
+        )
+    except Exception as error:  # an unforeseen one must not cost the official data either (P-2)
+        general = _checked(official)
+        return Build(
+            general=general, client=client, report=NOTHING, deadline=deadline, failure=error
+        )
+
+
+def _select(
+    inputs: Inputs, official: Mapping[str, Raw], confirmation: Confirmation | None
+) -> Selection:
+    providers: Mapping[str, Provider] = inputs.metadata.providers if inputs.metadata else {}
+    return select_additions(
+        official,
         {name: provider.records for name, provider in providers.items()},
         {name: [s.id for s in provider.skipped] for name, provider in providers.items()},
         sections=inputs.sections,
         models=inputs.models,
         confirmed=None if confirmation is None else confirmation.ids,
         now=inputs.now,
-    )
-    sound, faulty = _sort_out(selection)
-    entries = {name: [addition.entry for addition in added] for name, added in sound.items()}
-    deadlines = [selection.next_release, None if confirmation is None else confirmation.until]
-    return Build(
-        general=_checked(append(inputs.general.sections, entries)),
-        client=_client(inputs),
-        report=Report(selection=selection, faulty=faulty),
-        deadline=min((deadline for deadline in deadlines if deadline is not None), default=None),
     )
 
 
@@ -105,7 +115,3 @@ def _checked(sections: Mapping[str, Raw]) -> bytes:
     body = assemble(sections)
     check_sections(split(body))
     return body
-
-
-def _client(inputs: Inputs) -> bytes | None:
-    return None if inputs.client is None else bytes(inputs.client.document)

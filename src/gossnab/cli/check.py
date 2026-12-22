@@ -17,7 +17,7 @@ def check(settings: Settings, table: Table | None = None) -> bool:
     sources = service.sources
     for poller in (sources.general, sources.client, sources.metadata, sources.ultra):
         if poller.error is not None:
-            print(f"{poller.source.name}: {poller.error}")
+            _print(f"{poller.source.name}: {poller.error}")
     report = service.builder.report
     if report is not None:
         lines = [*added(report), *left_out(report, settings.sections.automatic)]
@@ -25,10 +25,15 @@ def check(settings: Settings, table: Table | None = None) -> bool:
         for section, group in groupby(lines, key=lambda line: line.section):
             print(section)
             for line in group:
-                print(f"  {_describe(line)}")
+                _print(f"  {_describe(line)}")
     publication = service.builder.publication
     complete = publication.general is not None and publication.client is not None
     return complete and not service.builder.failed
+
+
+def _print(line: str) -> None:
+    """Print one line, whatever upstream has put into an ID."""
+    print("".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in line))
 
 
 def _describe(line: Added | LeftOut) -> str:

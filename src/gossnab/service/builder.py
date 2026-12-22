@@ -21,13 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 class Builder:
-    """Without an official general catalog there is nothing to build, so `inputs` returns None."""
-
-    def __init__(self, inputs: Callable[[], Inputs | None], clock: Clock) -> None:
+    def __init__(self, inputs: Callable[[], Inputs], clock: Clock) -> None:
         self.publication: Publication = Publication()
         self.report: Report | None = None
         self.failed: bool = False
-        self._inputs: Callable[[], Inputs | None] = inputs
+        self._inputs: Callable[[], Inputs] = inputs
         self._clock: Clock = clock
         self._pending: asyncio.Event = asyncio.Event()
         self._deadline: datetime | None = None
@@ -49,22 +47,21 @@ class Builder:
         return 0
 
     def build(self) -> None:
+        self.failed = True  # unless it gets to the end
         inputs = self._inputs()
-        if inputs is not None:
-            self.failed = True  # unless it gets to the end
-            result = build(inputs)
-            if result.failure is not None:
-                logger.error("building without additions", exc_info=result.failure)
-            previous = self.publication
-            self.publication = Publication(
-                general=renew(previous.general, result.general, inputs.now),
-                client=renew(previous.client, result.client, inputs.now),
-            )
-            self.report = result.report
-            self.failed = result.failure is not None
-            self._deadline = result.deadline
-            if self.publication != previous:
-                logger.info("published a new revision")
+        result = build(inputs)
+        if result.failure is not None:
+            logger.error("building without additions", exc_info=result.failure)
+        previous = self.publication
+        self.publication = Publication(
+            general=renew(previous.general, result.general, inputs.now),
+            client=renew(previous.client, result.client, inputs.now),
+        )
+        self.report = result.report
+        self.failed = result.failure is not None
+        self._deadline = result.deadline
+        if self.publication != previous:
+            logger.info("published a new revision")
         # Cleared last: a build that fails is still wanted.
         self._pending.clear()
 

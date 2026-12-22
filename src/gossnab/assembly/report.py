@@ -21,7 +21,7 @@ class Faulty(Struct, frozen=True, kw_only=True):
 
 
 class Report(Struct, frozen=True, kw_only=True):
-    # None if the build failed with additions.
+    # None without an official general catalog, or if the build failed with additions.
     selection: Selection | None
     faulty: tuple[Faulty, ...]
 
@@ -68,6 +68,8 @@ def left_out(report: Report, sections: Mapping[str, AutomaticSection]) -> list[L
     """List manual models, and candidates that are recent or have no readable date."""
     if report.selection is None:
         return []
+    # A manual model can be there although the rules reject it.
+    published = {(line.section, line.id) for line in added(report)}
     return [
         *(
             LeftOut(section=unused.section, id=unused.id, origin="manual", reason=unused.reason)
@@ -92,6 +94,7 @@ def left_out(report: Report, sections: Mapping[str, AutomaticSection]) -> list[L
             )
             for name, rejections in report.selection.rejections.items()
             for rejection in rejections
-            if rejection.released is None or rejection.released >= sections[name].released_after
+            if (name, rejection.id) not in published
+            and (rejection.released is None or rejection.released >= sections[name].released_after)
         ),
     ]

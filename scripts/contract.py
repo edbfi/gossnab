@@ -62,13 +62,26 @@ def wait_for(url: str) -> None:
             return
 
 
+def wait_for_metadata() -> None:
+    """Wait until models.dev has been read, as the check would prove little without it."""
+    deadline = time.monotonic() + START_SECONDS
+    while True:
+        sources = cast("dict[str, dict[str, object]]", request(f"{GOSSNAB}/status")["sources"])
+        if sources["models-dev"]["state"] == "ok":
+            time.sleep(3)  # the build waits 2 seconds for more changes (ARC-2)
+            return
+        assert time.monotonic() < deadline, f"models.dev: {sources['models-dev']}"
+        time.sleep(0.5)
+
+
 def compare() -> None:
+    # Read first: a model that is added after CPA has refreshed would look missing.
+    status = request(f"{GOSSNAB}/status")
     result = request(f"{CPA}/v8/management/models/refresh", "POST")
     catalogs = cast("dict[str, dict[str, object]]", result["catalogs"])
     for name in ("catalog", "codex-catalog"):
         assert catalogs[name]["refreshed"], f"CPA refused {name}: {catalogs[name]}"
 
-    status = request(f"{GOSSNAB}/status")
     added = {
         model["id"]
         for model in cast("list[dict[str, str]]", status["added"])
@@ -100,6 +113,7 @@ def main() -> None:
         try:
             wait_for(f"{GOSSNAB}/models.json")
             wait_for(f"{GOSSNAB}/codex_client_models.json")
+            wait_for_metadata()
             _ = subprocess.run([*cpa, "--volume", volume, IMAGE], check=True)
             wait_for(f"{CPA}/v1/models")
             compare()

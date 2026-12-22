@@ -8,10 +8,17 @@ from msgspec import Raw
 
 from gossnab.catalog.client import ClientSnapshot
 from gossnab.catalog.holds import GeneralSnapshot, Hold
-from gossnab.storage.snapshots import load_client, load_general, save_client, save_general
+from gossnab.storage.snapshots import (
+    load_client,
+    load_general,
+    load_metadata,
+    save_client,
+    save_general,
+)
 
 GENERAL = "official-general.json"
 CLIENT = "official-client.json"
+METADATA = "metadata.json"
 
 HOLD = Hold(
     reason="lost ü", since=datetime(2026, 12, 1, 1, 2, 3, 456789, tzinfo=UTC), invalid=False
@@ -130,3 +137,28 @@ def test_sto_2_a_file_that_cannot_be_set_aside_counts_as_absent(tmp_path: Path) 
     (tmp_path / f"{GENERAL}.corrupt").mkdir()
     _ = (tmp_path / GENERAL).write_bytes(b"")
     assert load_general(tmp_path) is None
+
+
+RECORD = (
+    '{"id":"a","name":"A","release_date":"2026-12-01","context":10,"output":5,'
+    '"input_modalities":["text"],"output_modalities":["text"]}'
+)
+
+
+@pytest.mark.parametrize(
+    ("provider", "record", "usable"),
+    [
+        ("google", RECORD, True),
+        ("elsewhere", RECORD, False),
+        ("google", RECORD.replace('"a"', '"b"'), False),
+        ("google", RECORD.replace('"A"', '""'), False),
+        ("google", RECORD.replace("10", "4"), False),
+    ],
+)
+def test_sto_2_stored_metadata_is_checked(
+    provider: str, record: str, usable: bool, tmp_path: Path
+) -> None:
+    providers = f'{{"{provider}": {{"records": {{"a": {record}}}, "skipped": []}}}}'
+    snapshot = f'{{"providers": {providers}, "holds": {{}}, "extraction": 1, "etag": null}}'
+    _ = (tmp_path / METADATA).write_text(f'{{"format": 1, "snapshot": {snapshot}}}')
+    assert (load_metadata(tmp_path) is not None) == usable

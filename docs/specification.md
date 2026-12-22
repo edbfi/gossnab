@@ -257,8 +257,8 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
 ### 6.4 Accepting models.dev
 
 - **MET-1** Providers used: `anthropic`, `google`, `google-vertex` and `github-copilot`. Others are ignored without being fully parsed.
-- **MET-2** A provider that is missing, malformed, empty or without any valid model is held at its previous copy until it recovers, and `OFF-6` applies. If there is no previous copy, its sections have no automatic additions. Other providers still update.
-- **MET-3** Each model is validated separately. An invalid record is skipped and reported; it MUST NOT block its neighbours.
+- **MET-2** A provider that is missing, malformed, empty or without any valid model is held at its previous copy until it recovers, and `OFF-6` applies. If there is no previous copy, its sections have no automatic additions. Other providers still update. If no provider is usable, the fetch is rejected.
+- **MET-3** Each model is validated separately, including that its output limit does not exceed its context. An invalid record is skipped and reported; it MUST NOT block its neighbours.
 - **MET-4** Record keys MUST equal the record's `id`.
 - **MET-5** The fields used are:
 
@@ -272,7 +272,7 @@ models.dev is currently 7.4 MB of JSON, about 600 KB compressed **[V]**. Only th
   | `reasoning` | boolean | no |
   | `reasoning_options` | list of objects with `type`: `effort` (with `values`, a list of strings), `toggle`, or `budget_tokens` (with `min` and `max`; ignored unless both are given) | no |
 
-  Unknown fields and unknown option types are ignored, and `null` in an optional field means absent. Strings are limited to 200 characters, lists to 20 items, and a provider to 500 models.
+  Unknown fields and unknown option types are ignored, and `null` in an optional field means absent. Strings are limited to 200 characters, or 50 inside lists, lists to 20 items, and a provider to 500 valid models.
 - **MET-6** The snapshot stores only the needed providers and an extraction version. If the extraction version changes, the stored ETag is ignored.
 
 models.dev is community-maintained (MIT-licensed). It is good evidence that a model exists, but not proof, so section 7 is strict.
@@ -281,8 +281,8 @@ models.dev is community-maintained (MIT-licensed). It is good evidence that a mo
 
 Google AI Ultra in third-party apps offers a short, fixed list of models, which Google publishes on one documentation page. CPA cannot ask Google for this list. The page is therefore used as **confirmation**: it can allow a candidate, but never supplies metadata.
 
-- **ULT-1** The confirmed IDs are all inline code spans in the Markdown that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
-- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`. Otherwise it has probably moved or changed format. The previous list then stays in use and, after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
+- **ULT-1** The confirmed IDs are all inline code spans in the Markdown, outside fenced blocks, that match the whole Google ID pattern in 7.2, ignoring the word exclusions. On 2026-12-22 this gave exactly the six models Google lists, including all five official entries **[V]**.
+- **ULT-2** A page is accepted only if it is UTF-8 text and contains at least one ID that is currently official in `google-ultra`. Otherwise it has probably moved or changed format. The previous list then stays in use, and after 6 hours like for every source, `ultra_page_stale` is reported. The page is only read once an official general catalog is there to judge it by.
 - **ULT-3** The list stops confirming anything 7 days after its last successful check. After a restart, the 7 days start again. This is a build deadline (`ARC-2`).
 - **ULT-4** Without a usable list, the section has no automatic additions. Official entries are not affected.
 
@@ -570,7 +570,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 { "status": "ok", "general": true, "client": true, "problems": [] }
 ```
 
-`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. A source is stale after 6 hours without a successful check.
+`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. A source is stale after 6 hours without a successful check, and models.dev also when one provider has been held that long.
 
 ### 10.2 `/status`
 

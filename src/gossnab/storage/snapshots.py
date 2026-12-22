@@ -12,6 +12,7 @@ from msgspec import Raw, Struct
 from gossnab.catalog.client import ClientSnapshot, check_client_catalog
 from gossnab.catalog.general import assemble, check_sections, split
 from gossnab.net.fetch import ETAG
+from gossnab.sources.models_dev import check_metadata
 from gossnab.storage.atomic import replace_file
 lazy from gossnab.catalog.holds import GeneralSnapshot
 lazy from gossnab.sources.models_dev import MetadataSnapshot
@@ -73,8 +74,8 @@ def save_client(directory: Path, snapshot: ClientSnapshot) -> None:
 
 
 def load_metadata(directory: Path) -> MetadataSnapshot | None:
-    """Return the stored snapshot. Limits are checked with every build (ADM-1)."""
-    file = _load(directory / METADATA, MetadataFile, lambda f: _check_etag(f.snapshot.etag))
+    """Return the stored snapshot, or None if there is no usable one."""
+    file = _load(directory / METADATA, MetadataFile, _check_metadata)
     return file and file.snapshot
 
 
@@ -104,6 +105,11 @@ def _check_general(file: GeneralFile) -> None:
 def _check_client(file: ClientFile) -> None:
     check_client_catalog(file.document.encode())
     _check_etag(file.etag)
+
+
+def _check_metadata(file: MetadataFile) -> None:
+    check_metadata(file.snapshot)
+    _check_etag(file.snapshot.etag)
 
 
 def _check_etag(etag: str | None) -> None:

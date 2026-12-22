@@ -46,15 +46,17 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
     no_donors: dict[str, dict[str, Entry]] = {name: {} for name in SECTIONS}
     rows: list[str] = []
     broken = False
-    count = 0
+    count = guaranteed_count = 0
     for name in sorted(AUTOMATIC):
         rules = SECTIONS[name].automatic
         assert rules is not None
-        for record in providers[rules.provider].records.values():
+        provider = providers.get(rules.provider)
+        for record in provider.records.values() if provider else ():
             entry = official[name].get(record.id)
             if entry is None or record.release_date < SINCE:
                 continue
             count += 1
+            guaranteed_count += name in GUARANTEED
             rebuilt = build_addition(name, record, no_donors, origin="metadata").entry
             ours = compared(msgspec.json.decode(rebuilt, type=Entry))
             for field, theirs in compared(entry).items():
@@ -71,8 +73,8 @@ def report(general: bytes, metadata: bytes) -> tuple[str, bool]:
         "|---|---|---|---|---|",
         *rows,
     ]
-    # Without a single entry to compare, silence would look like agreement.
-    return "\n".join(lines), count > 0 and not broken
+    # Without an entry to compare, silence would look like agreement.
+    return "\n".join(lines), guaranteed_count > 0 and not broken
 
 
 async def download_both() -> tuple[bytes, bytes]:

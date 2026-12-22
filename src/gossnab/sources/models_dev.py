@@ -25,20 +25,20 @@ type Budget = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
 class Record(Struct, frozen=True, kw_only=True):
     """What Gossnab uses of one model (MET-5)."""
 
-    id: str
-    name: str
+    id: Text
+    name: Text
     release_date: datetime.date
-    context: int
-    output: int
-    input_modalities: tuple[str, ...]
-    output_modalities: tuple[str, ...]
-    status: str | None = None
+    context: Limit
+    output: Limit
+    input_modalities: Words
+    output_modalities: Words
+    status: Text | None = None
     reasoning: bool | None = None
     # From the option of type "effort", in its order; None if there is no such option.
-    efforts: tuple[str, ...] | None = None
+    efforts: Words | None = None
     toggle: bool = False
     # The smallest and largest thinking budget.
-    budget: tuple[int, int] | None = None
+    budget: tuple[Budget, Budget] | None = None
 
 
 class Skipped(Struct, frozen=True, kw_only=True):
@@ -114,13 +114,13 @@ class Model(Struct, frozen=True, kw_only=True):
     modalities: Modalities
     status: Text | None = None
     reasoning: bool | None = None
-    reasoning_options: list[dict[str, object]] | None = None
+    reasoning_options: Annotated[list[dict[str, object]], Meta(max_length=20)] | None = None
 
 
 def read_metadata(
     previous: MetadataSnapshot | None, body: bytes, etag: str | None, now: datetime.datetime
 ) -> MetadataSnapshot:
-    """Return the new snapshot, or raise ValueError if there is nothing usable to start with."""
+    """Return the new snapshot, or raise ValueError if no provider is usable."""
     document = msgspec.json.decode(body, type=dict[str, Raw])
     providers = dict(previous.providers) if previous else {}
     holds: dict[str, ProviderHold] = {}
@@ -130,12 +130,25 @@ def read_metadata(
         except ValueError as error:
             hold = previous.holds.get(name) if previous else None
             holds[name] = ProviderHold(reason=str(error), since=hold.since if hold else now)
-    if not providers:
+    if len(holds) == len(PROVIDERS):
+        # Not models.dev as we know it, and nothing has been updated.
         reasons = ", ".join(f"{name}: {hold.reason}" for name, hold in holds.items())
         raise ValueError(f"no usable provider ({reasons})")
     return MetadataSnapshot(
         providers=providers, holds=holds, extraction=EXTRACTION_VERSION, etag=etag
     )
+
+
+def check_metadata(snapshot: MetadataSnapshot) -> None:
+    """Raise ValueError for a stored snapshot that this module would not have made (STO-2)."""
+    if not snapshot.providers.keys() <= set(PROVIDERS):
+        raise ValueError("unknown provider")
+    for provider in snapshot.providers.values():
+        if len(provider.records) > MAX_MODELS:
+            raise ValueError(f"more than {MAX_MODELS} models")
+        for key, record in provider.records.items():
+            if key != record.id or record.output > record.context:
+                raise ValueError("a record is invalid")
 
 
 def _provider(data: Raw | None) -> Provider:
@@ -145,8 +158,6 @@ def _provider(data: Raw | None) -> Provider:
     models = msgspec.json.decode(
         msgspec.json.decode(data, type=dict[str, Raw]).get("models", b"{}"), type=dict[str, Raw]
     )
-    if len(models) > MAX_MODELS:
-        raise ValueError(f"more than {MAX_MODELS} models")
     records: dict[str, Record] = {}
     skipped: list[Skipped] = []
     for key, model in models.items():
@@ -156,7 +167,9 @@ def _provider(data: Raw | None) -> Provider:
             skipped.append(Skipped(id=key[:LONGEST_TEXT], reason=str(error)))
     if not records:
         raise ValueError("no valid model" if skipped else "no models")
-    return Provider(records=records, skipped=tuple(skipped))
+    if len(records) > MAX_MODELS:
+        raise ValueError(f"more than {MAX_MODELS} models")
+    return Provider(records=records, skipped=tuple(skipped[:MAX_MODELS]))
 
 
 def _record(key: str, data: Raw) -> Record:
@@ -167,6 +180,8 @@ def _record(key: str, data: Raw) -> Record:
         raise ValueError("nested too deeply") from None
     if model.id != key:
         raise ValueError("the ID differs from the key")
+    if model.limit.output > model.limit.context:
+        raise ValueError("the output limit exceeds the context")
     efforts = None
     toggle = False
     budget = None

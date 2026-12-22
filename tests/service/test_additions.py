@@ -15,6 +15,7 @@ from tests.support.world import World, scenario
 lazy import pytest
 
 from gossnab.additions.entries import Addition, Official, build_addition
+from gossnab.assembly.build import build
 from gossnab.assembly.report import left_out
 from gossnab.catalog.general import split
 from gossnab.cli.check import check
@@ -93,6 +94,49 @@ def test_ult_3_and_arc_2_a_confirmation_ends_after_7_days_without_any_poll(tmp_p
     scenario(test, tmp_path)
 
 
+def test_ult_3_a_page_that_comes_back_confirms_again(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        new = "gemini-example-5"
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(new)])
+        page = world.fake.documents["/primary/ultra"] = ultra_page(new)
+        _ = await world.check()
+        del world.fake.documents["/primary/ultra"]
+        _ = await world.check(7 * 24 * 60)
+        assert new not in world.served("google-ultra")
+        world.fake.documents["/primary/ultra"] = page
+        async with open_session() as session:
+            _ = await world.sources.check_ultra(session)
+        # Only a requested build can bring it back, as the deadline has passed.
+        _ = await asyncio.wait_for(world.service.builder.step(), 5)
+        assert new in world.served("google-ultra")
+
+    scenario(test, tmp_path)
+
+
+def test_src_5_the_client_catalog_does_not_wait_for_the_general_one(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        del world.fake.documents["/primary/general"]
+        _ = await world.check()
+        assert world.service.builder.publication.general is None
+        assert world.service.builder.publication.client is not None
+
+    scenario(test, tmp_path)
+
+
+def test_man_8_a_manual_model_that_the_rules_reject_is_only_listed_as_added(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.configuration = (
+            '[[models]]\nsection = "google-ultra"\nid = "gemini-example-5"\nfrom = "google"\n'
+        )
+        _ = world.restart()
+        world.fake.documents["/primary/metadata"] = metadata(google=[model("gemini-example-5")])
+        _ = await world.check()
+        assert world.served("google-ultra") == ["gemini-official-1", "gemini-example-5"]
+        assert ("google-ultra", "gemini-example-5") not in reasons(world)
+
+    scenario(test, tmp_path)
+
+
 def test_arc_2_a_future_release_is_added_when_its_day_comes(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         future = model("claude-example-6", "2026-12-03")
@@ -112,12 +156,17 @@ def test_met_2_and_sto_1_additions_survive_an_outage_and_a_restart(tmp_path: Pat
         world.fake.documents["/primary/metadata"] = metadata(anthropic=[model("claude-example-6")])
         _ = await world.check()
         before = world.service.builder.publication.general
-        world.fake.documents["/primary/metadata"] = b'{"anthropic": {}}'
+        broken = cast("dict[str, object]", json.loads(metadata()))
+        broken["anthropic"] = None
+        world.fake.documents["/primary/metadata"] = json.dumps(broken).encode()
         _ = await world.check()
         assert world.service.builder.publication.general == before
         snapshot = world.sources.metadata.snapshot
         assert snapshot is not None
         assert "anthropic" in snapshot.holds
+        assert not current_problems(world.service)
+        _ = await world.check(6 * 60 + 1)
+        assert current_problems(world.service) == ["metadata_stale"]
         world.fake.documents = {}
         service = world.restart()
         async with service.running():
@@ -184,6 +233,9 @@ def test_mrg_4_official_data_is_served_whatever_happens_to_additions(tmp_path: P
             _ = await world.check()
             assert world.served("claude") == OFFICIAL
             assert current_problems(world.service) == ["build_failed"]
+            # The next build may work, so a known deadline still counts.
+            world.service.builder.build()
+            assert build(world.sources.inputs(world.service.settings)).deadline is not None
         _ = await world.check()
         assert world.served("claude") == [*OFFICIAL, "x"]
         assert not current_problems(world.service)
@@ -206,7 +258,11 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
     async def test(world: World) -> None:
         released = date.today().isoformat()
         world.fake.documents["/primary/metadata"] = metadata(
-            google=[model("gemini-example-5", released), model("gemini-example-tts", released)]
+            google=[
+                model("gemini-example-5", released),
+                model("gemini-example-tts", released),
+                {"id": "gemini-\x1b[2J\n+ fake"},
+            ]
         )
         settings, table = world.service.settings, world.table
         assert await asyncio.to_thread(check, settings, table)
@@ -219,3 +275,4 @@ def test_11_1_check_prints_the_result_and_stores_nothing(
     assert f"gemini\n  + gemini-example-5: metadata, released {date.today()}" in output
     assert "  - gemini-example-tts: id_pattern" in output
     assert "general: unexpected HTTP status 500" in output
+    assert "  - gemini-\\x1b[2J\\n+ fake: invalid_record" in output

@@ -54,6 +54,7 @@ class Sources:
 
         self._directory: Path | None = directory
         self._clock: Clock = clock
+        self._changed: Callable[[], None] = changed
         self._started_at: datetime = clock.now()
         self.general: Poller[GeneralSnapshot] = Poller(
             table.general,
@@ -95,27 +96,32 @@ class Sources:
     async def check_ultra(self, session: Session) -> float:
         if self.general.snapshot is None:
             return WAIT_FOR_OFFICIAL
-        return await self.ultra.check(session)
+        expired = self._clock.now() >= self._confirmed_until()
+        checked = self.ultra.last_success
+        wait = await self.ultra.check(session)
+        if expired and self.ultra.last_success != checked:
+            # The same IDs confirm again, which the snapshot does not show.
+            self._changed()
+        return wait
 
-    def inputs(self, settings: Settings) -> Inputs | None:
-        """Return what to build from, or None without an official general catalog."""
-        general = self.general.snapshot
-        if general is None:
-            return None
+    def inputs(self, settings: Settings) -> Inputs:
+        """Return what to build from."""
         confirmation = None
         if self.ultra.snapshot is not None:
-            # The time of the last check is not stored, so a restart begins it again (ULT-3).
-            checked = self.ultra.last_success or self._started_at
-            confirmation = Confirmation(ids=self.ultra.snapshot.ids, until=checked + VALIDITY)
+            confirmation = Confirmation(ids=self.ultra.snapshot.ids, until=self._confirmed_until())
         return Inputs(
             now=self._clock.now(),
-            general=general,
+            general=self.general.snapshot,
             client=self.client.snapshot,
             metadata=self.metadata.snapshot,
             confirmation=confirmation,
             sections=settings.sections.automatic,
             models=settings.models,
         )
+
+    def _confirmed_until(self) -> datetime:
+        # The time of the last check is not stored, so a restart begins it again (ULT-3).
+        return (self.ultra.last_success or self._started_at) + VALIDITY
 
     def _read_ultra(
         self, _previous: UltraSnapshot | None, body: bytes, _etag: str | None, _now: datetime

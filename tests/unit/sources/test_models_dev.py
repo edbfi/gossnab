@@ -88,9 +88,10 @@ def test_met_2_a_provider_without_a_previous_copy_is_absent() -> None:
 
 
 @pytest.mark.parametrize("body", [b"", b"[]", b"{}", b'{"google": {"models": {}}}', DEEP])
-def test_met_2_rejects_a_first_document_without_a_usable_provider(body: bytes) -> None:
-    with pytest.raises(ValueError):
-        _ = read_metadata(None, body, None, NOW)
+def test_met_2_rejects_a_document_without_a_usable_provider(body: bytes) -> None:
+    for previous in (None, read_metadata(None, document(), None, NOW)):
+        with pytest.raises(ValueError):
+            _ = read_metadata(previous, body, None, NOW)
 
 
 @pytest.mark.parametrize(
@@ -105,6 +106,7 @@ def test_met_2_rejects_a_first_document_without_a_usable_provider(body: bytes) -
         {"release_date": None},
         {"limit": {"context": 2000}},
         {"limit": {"context": 0, "output": 1000}},
+        {"limit": {"context": 1000, "output": 1001}},
         {"limit": {"context": 2000, "output": 1000.5}},
         {"limit": {"context": True, "output": 1000}},
         {"limit": {"context": 2**63, "output": 1000}},
@@ -137,6 +139,14 @@ def test_met_3_survives_a_record_that_cannot_be_decoded(bad: bytes) -> None:
     anthropic = read_metadata(None, body, None, NOW).providers["anthropic"]
     assert anthropic.records.keys() == {"example-1"}
     assert [skipped.id for skipped in anthropic.skipped] == ["bad"]
+
+
+def test_met_3_invalid_records_do_not_count_towards_the_limit() -> None:
+    full = provider(
+        *(model(f"example-{number}") for number in range(MAX_MODELS)), model("bad", name=1)
+    )
+    google = read_metadata(None, document(google=full), None, NOW).providers["google"]
+    assert len(google.records) == MAX_MODELS
 
 
 def test_met_4_the_key_must_equal_the_id() -> None:

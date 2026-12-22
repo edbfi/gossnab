@@ -16,10 +16,10 @@ def append(sections: Mapping[str, Raw], additions: Mapping[str, Iterable[Raw]]) 
 
 
 def _extend(section: Raw | None, added: bytes) -> Raw:
-    text = b"" if section is None else bytes(section).strip()
-    if text in {b"", b"null"}:
+    text = b"null" if section is None else bytes(section)
+    # An accepted section is null or a list, whose last bracket closes it.
+    end = text.rfind(b"]")
+    if end < 0:
         return Raw(b"[" + added + b"]")
-    # Accepted sections are lists, so the last byte closes this one.
-    official = text[:-1].rstrip()
-    separator = b"" if official == b"[" else b","
-    return Raw(official + separator + added + b"]")
+    separator = b"" if text[:end].strip() == b"[" else b","
+    return Raw(text[:end] + separator + added + text[end:])

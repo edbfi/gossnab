@@ -4,7 +4,7 @@
 import re
 from datetime import timedelta
 from typing import Never
-lazy from collections.abc import Collection
+lazy from collections.abc import Collection, Iterator
 
 from msgspec import Struct
 
@@ -13,6 +13,7 @@ from gossnab.catalog.sections import GOOGLE_ID
 # How long a list confirms after its last successful check (ULT-3).
 VALIDITY = timedelta(days=7)
 # Used line by line, so that a stray backtick cannot pair up with one in a later line.
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})([^`]*)")
 CODE_SPAN = re.compile(r"(?<!`)(`++)([^`]+)\1(?!`)")
 
 
@@ -39,10 +40,24 @@ def read_ultra_page(body: bytes, official: Collection[str]) -> UltraSnapshot:
     """
     ids = {
         span[2]
-        for line in body.decode("utf-8").splitlines()
+        for line in _outside_fences(body.decode("utf-8"))
         for span in CODE_SPAN.finditer(line)
         if GOOGLE_ID.fullmatch(span[2])
     }
     if ids.isdisjoint(official):
         raise ValueError("the page names no official google-ultra model")
     return UltraSnapshot(ids=tuple(sorted(ids)))
+
+
+def _outside_fences(text: str) -> Iterator[str]:
+    """Yield the lines that are not part of a fenced block, which may hold examples."""
+    fence = ""
+    for line in text.splitlines():
+        match = FENCE.fullmatch(line)
+        if not fence:
+            if match:
+                fence = match[1]
+            else:
+                yield line
+        elif match and match[1].startswith(fence) and not match[2].strip():
+            fence = ""
