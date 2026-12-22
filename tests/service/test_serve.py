@@ -14,6 +14,8 @@ lazy from collections.abc import Generator
 
 import pytest
 
+from gossnab.service.logs import FILE
+
 
 def free_port() -> int:
     with socket.create_server(("127.0.0.1", 0)) as probe:
@@ -119,3 +121,19 @@ def test_configuration_errors_exit_before_the_server_starts(config: Path) -> Non
         # Only the command itself writes this; a failing worker would also exit with 1.
         assert errors.startswith(b"gossnab: server.port: ")
         assert process.returncode == 1
+
+
+def test_requests_are_logged_without_path_and_address(config: Path, port: int) -> None:
+    _ = config.write_text(config.read_text() + 'level = "trace"\n')
+    with running(config) as process:
+        _ = link_header(process, port)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        connection.request("GET", "/someone@example.com")
+        assert connection.getresponse().status == 404
+        connection.close()
+        process.send_signal(signal.SIGTERM)
+        _, errors = process.communicate(timeout=10)
+    for log in (errors.decode(), (config.parent / FILE).read_text()):
+        assert "status 404" in log
+        assert "someone" not in log
+        assert "127.0.0.1 " not in log

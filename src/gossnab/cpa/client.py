@@ -2,6 +2,7 @@
 """The only way to CPA's management API: one group of calls at a time."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Literal
@@ -12,6 +13,8 @@ from gossnab.net.fetch import Answer, Session, call
 lazy from gossnab.config.settings import Cpa, Secret
 
 PARALLEL_CALLS = 3
+
+logger = logging.getLogger(__name__)
 
 
 class Calls:
@@ -41,7 +44,7 @@ class Calls:
             if self._guard.trouble is not None:
                 # Another call of this group has been refused in the meantime.
                 raise CallsStoppedError(self._guard.trouble.reason)
-            return await call(
+            answer = await call(
                 self._session,
                 method,
                 f"{self._url}/v8/management/{path}",
@@ -51,6 +54,8 @@ class Calls:
                 max_bytes=max_bytes,
                 check=partial(self._guard.check, self._key),
             )
+            logger.debug("CPA: %s %s: status %d", method, path, answer.status)
+            return answer
 
 
 class Management:

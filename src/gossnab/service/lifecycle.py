@@ -14,6 +14,7 @@ from gossnab.net.fetch import open_session
 from gossnab.service.builder import Builder
 from gossnab.service.clock import Clock
 from gossnab.service.codex import CodexModule
+from gossnab.service.logs import log_file
 from gossnab.service.notifier import Notifier
 from gossnab.service.sources import Sources, Table
 from gossnab.service.supervisor import Supervisor
@@ -74,7 +75,8 @@ class Service:
 
     @asynccontextmanager
     async def running(self) -> AsyncGenerator[None]:
-        with lock_directory(self.settings.storage.directory):
+        directory = self.settings.storage.directory
+        with lock_directory(directory), log_file(self.settings.log, directory):
             self.sources.restore()
             if self.codex is not None:
                 self.codex.restore()

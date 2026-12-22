@@ -140,6 +140,8 @@ class CodexModule:
                 "; ".join(sorted(set(result.failures))),
             )
         self.plan_unknown = result.listing.plan_unknown > 0
+        answers = len(result.outcomes) - len(result.failures)
+        logger.debug("%d of %d Codex accounts answered", answers, len(result.outcomes))
         if evidence != self.evidence:
             self.evidence = evidence
             self._changed()
