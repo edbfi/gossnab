@@ -1,8 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+lazy from pathlib import Path
+
 import pytest
 from litestar.testing import TestClient
 
-from gossnab.web.app import SOURCE_URL, create_app
+from gossnab.web.app import create_app
+
+SOURCE_URL = "https://example.org/fork"
+
+
+@pytest.fixture(autouse=True)
+def configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "gossnab.toml"
+    _ = file.write_text(f'[server]\nsource_url = "{SOURCE_URL}"\n')
+    monkeypatch.setenv("GOSSNAB_CONFIG", str(file))
 
 
 @pytest.mark.parametrize(

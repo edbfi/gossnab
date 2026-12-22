@@ -628,12 +628,13 @@ exclude = ["gemini-4-carbon"]
 
 - **CFG-1** Order of precedence: environment, file, defaults.
 - **CFG-2** Unknown keys, wrong types and contradictions are startup errors naming the exact key.
+- **CFG-9** `host` is an IP address, because Granian does not accept names or interface suffixes such as `%eth0` **[V]**. File paths must not be empty.
 - **CFG-3** A key written directly in the TOML file is rejected. Use a key file or the environment variable, not both.
 - **CFG-4** A key is stripped of one trailing newline. An empty or multi-line key in the environment variable is a startup error. An unusable key *file* is not: it may appear or be corrected later, so it is reported as `cpa_key_unusable` and handled by `KEY-4`. A CPA URL without a key or key file, or the reverse, is a startup error.
-- **CFG-5** The CPA URL must be HTTP(S), without user info, query or fragment. A path prefix is allowed. Plain HTTP is accepted only for loopback, private and carrier-grade NAT addresses, host names without a dot, and names ending in `.local`, `.lan`, `.internal` or `.home.arpa`. Anything else needs HTTPS, because the key gives full control of CPA.
+- **CFG-5** The CPA URL must be HTTP(S), without user info, query or fragment. A path prefix is allowed. Plain HTTP is accepted only for loopback, private and carrier-grade NAT addresses, host names without a dot (but not bare numbers, which resolvers read as IPv4 addresses), and names ending in `.local`, `.lan`, `.internal` or `.home.arpa`. Anything else needs HTTPS, because the key gives full control of CPA.
 - **CFG-6** Intervals, deadlines and size caps are constants, not settings. Add a setting only when a real need appears.
 - **CFG-8** The default storage directory is `$XDG_STATE_HOME/gossnab`, or `~/.local/state/gossnab` when that variable is unset, empty or relative, as the XDG specification requires. The image sets `GOSSNAB_DATA_DIR=/config/data` and `GOSSNAB_HOST=0.0.0.0`. A fixed `/var/lib` default would stop an ordinary user from starting Gossnab without configuration (`G-5`, `STO-6`).
-- **CFG-7** Configuration is read at startup only. Changing it needs a restart, which takes about a second and causes no gap in CPA.
+- **CFG-7** Configuration is read at startup only. SIGHUP is ignored, because Granian would answer it by starting a worker that reads the file again while the supervisor keeps the old settings **[V]**. Changing it needs a restart, which takes about a second and causes no gap in CPA.
 
 ### 11.1 Command line
 
@@ -691,7 +692,7 @@ The official catalogs repository has no licence file **[V]**. Gossnab MUST NOT i
 - **STO-4** Files are written only when their content changes, to spare SD cards. Hold times and the time of the last complete Codex pass are content. The time of the last successful check of a public source is not; it is kept in memory.
 - **STO-5** Files are created with mode 0600.
 - **STO-6** If the directory is not writable at startup, Gossnab exits with an error. If a later write fails, it continues in memory and reports `storage_failed`.
-- **STO-8** Gossnab holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
+- **STO-8** `gossnab serve` holds an exclusive lock on the directory while it runs, and exits with an error if another process has it. `gossnab check` does not use the directory and takes no lock. Granian lets two servers share one port **[V]**, so the port does not stop a second instance.
 - **STO-7** Deleting the directory while Gossnab is stopped is always safe. It loses holds and Codex evidence.
 
 ---
@@ -770,6 +771,7 @@ gossnab/
     config/           configuration
       settings.py       settings types and defaults
       load.py           file, environment, precedence, errors
+      urls.py           checks of configured URLs (CFG-5)
     sources/          turning downloaded bytes into checked records
       official.py  models_dev.py  ultra_page.py  codex_version.py
     additions/        which models are added, and their entries
@@ -803,6 +805,7 @@ gossnab/
       builder.py        when to build
       notifier.py       when to reload
       publication.py    the current publication
+      logs.py           log format and level
     web/              incoming HTTP
       app.py  catalogs.py  health.py  status.py
     cli/              commands
