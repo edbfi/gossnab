@@ -43,14 +43,14 @@ class Service:
         self.builder: Builder = Builder(self._snapshots, self.clock)
         self.general: Poller[GeneralSnapshot] = Poller(
             general,
-            read=GeneralReader(),
+            reader=GeneralReader,
             save=partial(save_general, directory),
             changed=self.builder.request,
             clock=self.clock,
         )
         self.client: Poller[ClientSnapshot] = Poller(
             client,
-            read=read_client,
+            reader=lambda: read_client,
             save=partial(save_client, directory),
             changed=self.builder.request,
             clock=self.clock,

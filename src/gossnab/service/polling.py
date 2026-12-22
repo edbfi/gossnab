@@ -24,14 +24,20 @@ class Snapshot(Protocol):
     def validator(self) -> str | None: ...
 
 
+type Read[S] = Callable[[S | None, bytes, str | None, datetime], S]
+
+
 class Poller[S: Snapshot]:
-    """Fetches, judges and saves; `read` raises ValueError to reject a document."""
+    """Fetches, judges and saves. A `Read` raises ValueError to reject a document.
+
+    `reader` makes one for each host, so that what one host sends does not affect the other.
+    """
 
     def __init__(
         self,
         source: Source,
         *,
-        read: Callable[[S | None, bytes, str | None, datetime], S],
+        reader: Callable[[], Read[S]],
         save: Callable[[S], None],
         changed: Callable[[], None],
         clock: Clock,
@@ -43,7 +49,8 @@ class Poller[S: Snapshot]:
         self.next_check: datetime | None = None
         self.error: str | None = None
         self.storage_failed: bool = False
-        self._read: Callable[[S | None, bytes, str | None, datetime], S] = read
+        self._read: Read[S] = reader()
+        self._read_mirror: Read[S] = reader()
         self._save: Callable[[S], None] = save
         self._saved: S | None = None
         self._changed: Callable[[], None] = changed
@@ -61,7 +68,7 @@ class Poller[S: Snapshot]:
         retry_after = None
         try:
             validator = None if self.snapshot is None else self.snapshot.validator
-            await self._update(session, self.source.url, validator)
+            await self._update(session, self.source.url, validator, self._read)
         except (FetchError, ValueError) as error:
             self._failures += 1
             self.error = str(error)[:LONGEST_REASON]
@@ -83,14 +90,16 @@ class Poller[S: Snapshot]:
         if self.source.mirror is None or not due or asked_to_wait:
             return
         try:
-            await self._update(session, self.source.mirror, None)
+            await self._update(session, self.source.mirror, None, self._read_mirror)
         except (FetchError, ValueError) as error:
             logger.warning("%s: mirror: %s", self.source.name, str(error)[:LONGEST_REASON])
             if isinstance(error, FetchError) and error.retry_after is not None:
                 seconds = min(error.retry_after, LONGEST_RETRY_AFTER)
                 self._mirror_from = self._clock.now() + timedelta(seconds=seconds)
 
-    async def _update(self, session: Session, url: str, validator: str | None) -> None:
+    async def _update(
+        self, session: Session, url: str, validator: str | None, read: Read[S]
+    ) -> None:
         download = await fetch(
             session,
             url,
@@ -103,7 +112,7 @@ class Poller[S: Snapshot]:
             # An ETag is only good for the host that issued it.
             etag = download.etag if url == self.source.url else None
             # A large document takes long enough to hold up requests.
-            snapshot = await asyncio.to_thread(self._read, self.snapshot, download.body, etag, now)
+            snapshot = await asyncio.to_thread(read, self.snapshot, download.body, etag, now)
             if snapshot != self.snapshot:
                 self.snapshot = snapshot
                 self._changed()
@@ -116,16 +125,22 @@ class Poller[S: Snapshot]:
             return
         saving = asyncio.create_task(asyncio.to_thread(self._save, snapshot))
         try:
-            await asyncio.shield(saving)
+            # The thread goes on after a cancellation, and the directory must stay locked until
+            # it is done (STO-8).
+            _ = await asyncio.wait([saving])
         except asyncio.CancelledError:
-            # The thread goes on, and the directory must stay locked until it is done (STO-8).
             _ = await asyncio.wait([saving])
             raise
+        finally:
+            self._saved = snapshot if self._succeeded(saving) else None
+
+    def _succeeded(self, saving: asyncio.Task[None]) -> bool:
+        """Report a failed write, after which the file may hold either revision."""
+        try:
+            saving.result()
         except OSError as error:
             self.storage_failed = True
-            # The file may hold either revision now.
-            self._saved = None
             logger.warning("%s: cannot save the snapshot: %s", self.source.name, error.strerror)
         else:
             self.storage_failed = False
-            self._saved = snapshot
+        return not self.storage_failed

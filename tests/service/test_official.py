@@ -165,14 +165,13 @@ def test_src_4_the_mirror_is_left_alone_as_long_as_it_asks(tmp_path: Path) -> No
 
 def test_off_4_time_spent_invalid_does_not_count_towards_empty_sections(tmp_path: Path) -> None:
     async def test(world: World) -> None:
-        def upstream_serves(document: bytes) -> None:
-            world.fake.documents = {"/primary/general": document, "/mirror/general": document}
-
-        upstream_serves(general(claude=["x", "x"]))
-        _ = await world.check()
-        upstream_serves(general(claude=[]))
-        _ = await world.check(24 * 60)
-        assert world.service.builder.publication.general is None
+        # The mirror stays broken and must not start the primary's 24 hours again.
+        world.fake.documents = {"/mirror/general": b"{"}
+        for invalid in (general(claude=["x", "x"]), b"["):
+            for document in (general(claude=[]), invalid, general(claude=[])):
+                world.fake.documents["/primary/general"] = document
+                _ = await world.check(12 * 60)
+            assert world.service.builder.publication.general is None
         _ = await world.check(24 * 60)
         assert world.served("claude") == []
 
