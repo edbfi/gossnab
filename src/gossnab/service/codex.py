@@ -9,7 +9,7 @@ lazy from collections.abc import Callable
 lazy from datetime import datetime
 lazy from pathlib import Path
 
-from gossnab.codex.evidence import update_evidence
+from gossnab.codex.evidence import update_evidence, without_future
 from gossnab.codex.version import choose_version
 from gossnab.cpa.accounts import ask_accounts
 from gossnab.cpa.key import CallsStoppedError
@@ -61,16 +61,22 @@ class CodexModule:
         self._clock: Clock = clock
         self._failures: int = 0
 
+    @property
+    def asks_npm(self) -> bool:
+        """Whether the latest version on npm matters (CDX-13)."""
+        return self._configured_version == "auto"
+
     def restore(self) -> None:
         """Start from what an earlier run saved."""
-        self.evidence = load_codex(self._directory)
-        self.saver.loaded(self.evidence)
+        stored = load_codex(self._directory)
+        self.saver.loaded(stored)
+        self.evidence = stored and without_future(stored, self._clock.now())
 
     async def step(self, session: Session) -> float:
         """Make one pass if it is possible; return the seconds until the next try."""
         client = self._sources.client.snapshot
         npm = self._sources.codex_version
-        if client is None or (self._configured_version == "auto" and npm.next_check is None):
+        if client is None or (self.asks_npm and npm.next_check is None):
             return WAIT_FOR_SOURCES  # CDX-17
         self.version = choose_version(
             self._configured_version, npm.snapshot and npm.snapshot.version, client

@@ -12,6 +12,7 @@ from gossnab.assembly.merge import append
 from gossnab.assembly.report import Faulty, Report
 from gossnab.catalog.client import check_client_catalog
 from gossnab.catalog.general import assemble, check_sections, section_ids, split
+from gossnab.codex.evidence import live_tiers
 from gossnab.codex.selection import CodexSelection, select_codex
 lazy from gossnab.catalog.client import ClientSnapshot
 lazy from gossnab.catalog.holds import GeneralSnapshot
@@ -67,8 +68,12 @@ def build(inputs: Inputs) -> Build:
     client = None if inputs.client is None else bytes(inputs.client.document)
     if inputs.general is None:
         return Build(general=None, client=client, report=NOTHING, deadline=None)
-    # What fails now may work tomorrow, and a release date may have come by then.
+    # What fails now may work tomorrow, and a release date may have come by then. It may also work
+    # once a tier with too large templates has expired.
+    tiers = live_tiers(inputs.evidence, inputs.now).values()
     tomorrow = datetime.combine(inputs.now.astimezone(UTC).date() + DAY, time(), UTC)
+    retry = min((tier.until for tier in tiers if tier.models), default=tomorrow)
+    retry = min(retry, tomorrow)
     failure: Exception | None = None
     attempts = (
         [inputs] if inputs.evidence is None else [inputs, structs.replace(inputs, evidence=None)]
@@ -81,14 +86,14 @@ def build(inputs: Inputs) -> Build:
         else:
             if failure is None:
                 return result
-            deadline = min(result.deadline or tomorrow, tomorrow)
+            deadline = min(result.deadline or retry, retry)
             return structs.replace(result, deadline=deadline, failure=failure)
-    until = tomorrow if inputs.confirmation is None else inputs.confirmation.until
+    until = retry if inputs.confirmation is None else inputs.confirmation.until
     return Build(
         general=_checked(inputs.general.sections),
         client=client,
         report=NOTHING,
-        deadline=min(until, tomorrow),
+        deadline=min(until, retry),
         failure=failure,
     )
 

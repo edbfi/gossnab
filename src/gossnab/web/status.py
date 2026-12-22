@@ -10,6 +10,7 @@ from litestar import HttpMethod, route
 lazy from litestar.handlers import HTTPRouteHandler
 
 from gossnab.assembly.report import added, left_out
+from gossnab.codex.evidence import live_tiers
 from gossnab.service.problems import current_problems
 lazy from gossnab.service.lifecycle import Service
 lazy from gossnab.service.publication import Document
@@ -43,6 +44,8 @@ def status_handler(service: Service) -> HTTPRouteHandler:
         sources = service.sources
         general, metadata = sources.general.snapshot, sources.metadata.snapshot
         pollers: list[Checked] = [sources.general, sources.client, sources.metadata, sources.ultra]
+        if service.codex is not None and service.codex.asks_npm:
+            pollers.append(sources.codex_version)
         automatic = service.settings.sections.automatic
         return {
             "version": VERSION,
@@ -88,7 +91,7 @@ def _codex(service: Service) -> dict[str, object]:
     if module is None:
         return {"state": "inactive"}
     checked = "pending" if module.last_pass is None else "ok"
-    tiers = module.evidence.tiers.values() if module.evidence else ()
+    tiers = live_tiers(module.evidence, service.clock.now()).values()
     return {
         "state": "failing" if module.error else checked,
         "error": module.error,

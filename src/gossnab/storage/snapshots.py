@@ -11,6 +11,7 @@ from msgspec import Raw, Struct
 
 from gossnab.catalog.client import ClientSnapshot, check_client_catalog
 from gossnab.catalog.general import assemble, check_sections, split
+from gossnab.codex.evidence import check_evidence
 from gossnab.net.fetch import ETAG
 from gossnab.sources.models_dev import check_metadata
 from gossnab.storage.atomic import replace_file
@@ -105,7 +106,7 @@ def save_ultra(directory: Path, snapshot: UltraSnapshot) -> None:
 
 def load_codex(directory: Path) -> Evidence | None:
     """Return the stored evidence. Every build judges its templates again (CDX-20)."""
-    file = _load(directory / CODEX, CodexFile, lambda _: None)
+    file = _load(directory / CODEX, CodexFile, lambda f: check_evidence(f.evidence))
     return file and file.evidence
 
 

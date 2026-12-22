@@ -53,7 +53,7 @@ key_file = "/path/to/cpa_key"
 Start it with `uv run gossnab serve --config gossnab.toml`.
 
 - **The key gives full control of CLIProxyAPI.** Keep it in a file that only Gossnab can read. Gossnab never logs or shows it, and stops calling after it is rejected.
-- **Codex:** once an hour, CLIProxyAPI sends one read-only request per connected account to ask for its models. Gossnab never sees a token and stores nothing that names an account. `[codex]` with `enabled = false` switches this off.
+- **Codex:** once an hour, CLIProxyAPI sends one read-only request per connected account to ask for its models. Gossnab never sees a token and stores nothing that names an account. After a change of plan, sign in to CLIProxyAPI again, or the account may count for its old plan. `[codex]` with `enabled = false` switches this off.
 
 If something does not arrive, look at `/status`.
 

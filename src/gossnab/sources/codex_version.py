@@ -23,4 +23,7 @@ class CodexVersion(Struct, frozen=True, kw_only=True):
 
 def read_codex_version(body: bytes) -> CodexVersion:
     """Return the version as it stands; raise ValueError if there is none."""
-    return msgspec.json.decode(body, type=CodexVersion)
+    try:
+        return msgspec.json.decode(body, type=CodexVersion)
+    except RecursionError:
+        raise ValueError("nested too deeply") from None

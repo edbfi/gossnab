@@ -123,8 +123,9 @@ class Service:
             "builder": self.builder.step,
         }
         if self.codex is not None:
-            version = sources.codex_version
-            steps[version.source.name] = partial(version.check, session)
+            if self.codex.asks_npm:
+                version = sources.codex_version
+                steps[version.source.name] = partial(version.check, session)
             steps["codex"] = partial(self.codex.step, session)
         if self.notifier is not None:
             steps["reload"] = partial(self.notifier.step, session)
@@ -135,10 +136,19 @@ class Service:
         sources = self.sources
         # A poll that ended in an unexpected error has failed too.
         broken = {task.name for task in self.tasks if task.failing}
-        polled = all(
-            poller.next_check is not None or poller.source.name in broken
-            for poller in (sources.general, sources.client, sources.metadata, sources.ultra)
+        polled = {
+            poller.source.name: poller.next_check is not None or poller.source.name in broken
+            for poller in (
+                sources.general,
+                sources.client,
+                sources.metadata,
+                sources.ultra,
+                sources.codex_version,
+            )
+        }
+        if sources.general.snapshot is None:
             # The Ultra page is not polled before there is an official catalog.
-            if poller is not sources.ultra or sources.general.snapshot is not None
-        )
-        return polled and not self.builder.pending
+            del polled[sources.ultra.source.name]
+        if self.codex is None or not self.codex.asks_npm:
+            del polled[sources.codex_version.source.name]
+        return all(polled.values()) and not self.builder.pending

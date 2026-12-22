@@ -8,7 +8,7 @@ from typing import Annotated, override
 lazy from collections.abc import Collection, Iterable, Mapping
 
 import msgspec
-from msgspec import Meta, Struct
+from msgspec import Meta, Struct, structs
 
 from gossnab.catalog.sections import CODEX
 from gossnab.codex.json_types import is_list, is_object
@@ -128,19 +128,27 @@ def update_evidence(
             tiers[section] = Tier(models=tuple(sorted(by_all)), completed=now)
         elif members and (old := old_tiers.get(section)):
             kept = tuple(slug for slug in old.models if all(slug in c for c in confirmed))
-            tiers[section] = Tier(models=kept, completed=old.completed)
+            # Never later than now, or a clock that ran ahead would lengthen the 24 hours.
+            tiers[section] = Tier(models=kept, completed=min(old.completed, now))
 
     models: dict[str, Model] = {}
     revealing: set[str] = set()
     for slug in sorted({slug for tier in tiers.values() for slug in tier.models}):
         given = [t for o in outcomes if o.answer is not None for t in o.answer.get(slug, ())]
-        if given:
+        old = None if previous is None else previous.models.get(slug)
+        silent = {section_for(outcome.plan) for outcome in outcomes if outcome.answer is None}
+        having = {section for section, tier in tiers.items() if slug in tier.models}
+        # Whoever did not answer may disagree. So what all had agreed on stays while one of its
+        # tiers is incomplete, and a disagreement ends only when everyone answers (CDX-12).
+        if old is not None and silent & (having if old.template is not None else CODEX):
+            model = old
+        elif given:
             model = Model(
                 template=agreed_template(given, official.values()),
                 max_output_tokens=_agreed_limit(given),
             )
-        elif previous is not None and slug in previous.models:
-            model = previous.models[slug]
+        elif old is not None:
+            model = old
         else:
             continue
         # A kept template is searched again, because there may be new credentials.
@@ -158,6 +166,32 @@ def update_evidence(
         },
         models=models,
         identifier_found=bool(revealing),
+    )
+
+
+def check_evidence(evidence: Evidence) -> None:
+    """Raise ValueError for stored evidence that this module would not have made (STO-2)."""
+    if not evidence.tiers.keys() <= CODEX:
+        raise ValueError("unknown section")
+    for tier in evidence.tiers.values():
+        if tier.completed.year >= datetime.max.year or not evidence.models.keys() >= {*tier.models}:
+            raise ValueError("a tier is invalid")
+    for slug, model in evidence.models.items():
+        limit, template = model.max_output_tokens, model.template
+        if not SLUG.fullmatch(slug) or (limit is not None and not 0 < limit < 2**63):
+            raise ValueError("a model is invalid")
+        if template is not None and (template.get("slug") != slug or not is_acceptable(template)):
+            raise ValueError("a template is invalid")
+
+
+def without_future(evidence: Evidence, now: datetime) -> Evidence:
+    """Return stored evidence without times after now, which would lengthen the 24 hours."""
+    return structs.replace(
+        evidence,
+        tiers={
+            section: structs.replace(tier, completed=min(tier.completed, now))
+            for section, tier in evidence.tiers.items()
+        },
     )
 
 
@@ -202,9 +236,9 @@ def _agreed_limit(templates: Iterable[Template]) -> int | None:
         limit, context = template.get("max_output_tokens"), template.get("context_window")
         if limit is None:
             continue
-        if type(limit) is not int or not isinstance(context, (int, float)):
+        if type(limit) is not int or isinstance(context, bool):
             return None
-        if not 0 < limit <= context:
+        if not isinstance(context, (int, float)) or not 0 < limit <= context:
             return None
         limits.add(limit)
     return limits.pop() if len(limits) == 1 else None

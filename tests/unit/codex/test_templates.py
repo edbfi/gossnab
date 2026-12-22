@@ -10,6 +10,8 @@ lazy from gossnab.codex.templates import Template
 FILTERED: list[tuple[Template, list[Template], Template]] = [
         ({"a": 1, "b": 2}, [{"a": 5}], {"a": 1}),
         ({"a": 1, "b": 2}, [{"a": 5}, {"b": 5}], {"a": 1, "b": 2}),
+        # A field that is always null keeps its place, an item of a list does not.
+        ({"a": "x", "b": ["x", None]}, [{"a": None, "b": [None]}], {"a": None, "b": [None]}),
         # JSON has one type for numbers, and a boolean is not a number.
         ({"a": 1, "b": 1.5}, [{"a": 0.5, "b": 1}], {"a": 1, "b": 1.5}),
         ({"a": True, "b": 1, "c": "1"}, [{"a": 1, "b": False, "c": 1}], {}),
@@ -65,6 +67,20 @@ def test_cdx_24_requires(name: str) -> None:
 )
 def test_example_20_model_messages_need_instructions(messages: object) -> None:
     given = template(model_messages=messages)
+    assert not is_complete(filter_template(given, [TEMPLATE, given]))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"visibility": "hide"},
+        {"shell_type": None},
+        {"truncation_policy": {"mode": "tokens"}},
+        {"supported_reasoning_levels": [{"effort": "low"}]},
+    ],
+)
+def test_cdx_24_codex_would_reject_the_list(change: dict[str, object]) -> None:
+    given = template(**change)
     assert not is_complete(filter_template(given, [TEMPLATE, given]))
 
 

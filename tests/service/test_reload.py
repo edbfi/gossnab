@@ -238,7 +238,7 @@ def test_ntf_5_a_cpa_that_reads_elsewhere_is_asked_again_after_a_publication(
     with_cpa(tmp_path, test)
 
 
-@pytest.mark.parametrize("failing", [None, "/primary/metadata"])
+@pytest.mark.parametrize("failing", [None, "/primary/metadata", "/primary/codex-version"])
 def test_5_2_the_startup_reload_follows_the_first_polls(
     tmp_path: Path, failing: str | None
 ) -> None:
@@ -251,7 +251,8 @@ def test_5_2_the_startup_reload_follows_the_first_polls(
         service = world.restart()
         service.sources.restore()
         service.builder.build()
-        for poll in (service.sources.general, service.sources.client, service.sources.metadata):
+        sources = service.sources
+        for poll in (sources.general, sources.client, sources.metadata, sources.codex_version):
             async with open_session() as session:
                 _ = await poll.check(session)
             assert await world.notify() == 1

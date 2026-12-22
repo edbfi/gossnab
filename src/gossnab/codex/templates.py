@@ -25,8 +25,14 @@ REQUIRED = frozenset(
         "tool_mode",
         "use_responses_lite",
         "supports_reasoning_effort_updates",
+        # Codex has no default for these and rejects the whole list without them.
+        "shell_type",
+        "supported_in_api",
+        "support_verbosity",
+        "experimental_supported_tools",
     }
 )
+NOT_NULL = ("shell_type", "supported_in_api", "support_verbosity", "experimental_supported_tools")
 SHORTEST_IDENTIFIER = 6
 # Unicode's Default_Ignorable_Code_Point: characters that are normally invisible.
 INVISIBLE = re.compile(
@@ -92,10 +98,17 @@ def filter_template(template: Template, official: Collection[Template]) -> Templ
 
 def is_complete(filtered: Template) -> bool:
     """Return whether everything that CPA and Codex need is left (CDX-24)."""
-    messages = filtered.get("model_messages")
+    messages, truncation = filtered.get("model_messages"), filtered.get("truncation_policy")
+    levels = filtered.get("supported_reasoning_levels")
     instructions = messages.get("instructions_template") if is_object(messages) else None
     return (
         filtered.keys() >= REQUIRED
+        and all(filtered[name] is not None for name in NOT_NULL)
+        and filtered.get("visibility") == "list"
+        and is_object(truncation)
+        and truncation.keys() >= {"mode", "limit"}
+        and is_list(levels)
+        and all(is_object(level) and "description" in level for level in levels)
         and isinstance(instructions, str)
         and trim(instructions) != ""
         and is_acceptable(filtered)
@@ -132,7 +145,13 @@ def _known(value: object, official: Collection[object]) -> object:
     if is_list(value):
         # Items are compared with those of all official lists in this place.
         items = [item for other in filter(is_list, alike) for item in other]
-        return [known for item in value if (known := _known(item, items)) is not MISSING]
+        known = [_known(item, items) for item in value]
+        # What became null has no counterpart either; only a field keeps its place (CDX-11).
+        return [
+            new
+            for item, new in zip(value, known, strict=True)
+            if new is not MISSING and (new is not None or item is None)
+        ]
     return value
 
 

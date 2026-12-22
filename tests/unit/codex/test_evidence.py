@@ -17,7 +17,7 @@ from tests.unit.codex.samples import (
     without,
 )
 
-from gossnab.codex.evidence import Evidence, live_tiers, read_answer
+from gossnab.codex.evidence import Evidence, live_tiers, read_answer, without_future
 from gossnab.codex.templates import Identifiers
 
 HOUR = timedelta(hours=1)
@@ -108,17 +108,43 @@ def test_cdx_9_evidence_expires_after_the_last_complete_pass() -> None:
         assert bool(evidence.models) == (hours < 24)
 
 
-def test_cdx_12_the_newest_pass_that_returned_a_model_decides_for_all_tiers() -> None:
+def test_cdx_12_a_new_template_counts_once_every_tier_with_the_model_is_complete() -> None:
+    new = template(priority=2)
     first = collect(answered("plus", template(priority=1)), answered("pro", template(priority=1)))
-    second = collect(
-        failed("plus"), answered("pro", template(priority=2)), previous=first, now=NOW + HOUR
-    )
-    assert models(second) == ("gpt-example",)
-    stored = second.models["gpt-example"].template
-    assert stored is not None
-    assert stored["priority"] == 2
-    third = collect(failed("plus"), failed("pro"), previous=second, now=NOW + 2 * HOUR)
-    assert third == second
+    passes = [
+        ((failed("plus"), answered("pro", new)), 1),
+        ((failed("plus"), failed("pro")), 1),
+        # The free tier does not have the model.
+        ((answered("plus", new), answered("pro", new), failed("free")), 2),
+    ]
+    evidence = first
+    for hours, (outcomes, priority) in enumerate(passes, start=1):
+        evidence = collect(*outcomes, previous=evidence, now=NOW + hours * HOUR)
+        stored = evidence.models["gpt-example"].template
+        assert stored is not None
+        assert stored["priority"] == priority
+
+
+@pytest.mark.parametrize("other", ["plus", "pro"])
+def test_cdx_12_a_mismatch_ends_only_when_every_account_answers(other: str) -> None:
+    mine, theirs = template(description="for A"), template(description="for B")
+    if other == "pro":
+        theirs["visibility"] = "hide"  # returned, but not confirmed
+    evidence = collect(answered("plus", mine), answered(other, theirs))
+    assert evidence.models["gpt-example"].template is None
+    evidence = collect(answered("plus", mine), failed(other), previous=evidence, now=NOW + HOUR)
+    assert evidence.models["gpt-example"].template is None
+    both = (answered("plus", mine), answered(other, mine))
+    evidence = collect(*both, previous=evidence, now=NOW + 2 * HOUR)
+    assert evidence.models["gpt-example"].template is not None
+
+
+def test_cdx_9_a_clock_that_ran_ahead_does_not_lengthen_the_24_hours() -> None:
+    ahead = collect(answered("plus", "gpt-example"), now=NOW + 720 * HOUR)
+    kept = collect(failed("plus"), previous=ahead, now=NOW)
+    for evidence in (kept, without_future(ahead, NOW)):
+        assert "codex-plus" in live_tiers(evidence, NOW)
+        assert "codex-plus" not in live_tiers(evidence, NOW + 24 * HOUR)
 
 
 def test_cdx_12_accounts_of_other_tiers_that_do_not_confirm_must_agree_too() -> None:

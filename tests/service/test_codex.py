@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 lazy from collections.abc import Awaitable, Callable
@@ -15,6 +16,7 @@ from tests.unit.codex.samples import template
 lazy import pytest
 lazy from tests.support.world import World, with_cpa
 
+from gossnab.assembly.build import build
 from gossnab.catalog.client import check_client_catalog
 from gossnab.service.problems import current_problems
 from gossnab.web.app import create_app
@@ -142,6 +144,44 @@ def test_cdx_23_an_invalid_client_catalog_costs_all_codex_additions(tmp_path: Pa
         assert world.templates() == ["gpt-official"]
         assert NEW not in world.served("codex-plus")
         assert current_problems(world.service) == ["build_failed"]
+
+    with_accounts(tmp_path, test)
+
+
+def test_arc_2_a_fallback_build_is_repeated_when_a_tier_expires(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        world.now += timedelta(hours=2)
+        cpa.accounts = [Account("anna", "plus", template(NEW))]
+        _ = await world.ask()
+        module = world.service.codex
+        assert module is not None
+        expiry = world.now + timedelta(hours=24)
+        world.now = expiry - timedelta(hours=1)
+        with patch("gossnab.assembly.build.check_client_catalog", side_effect=ValueError):
+            result = build(world.sources.inputs(world.service.settings, module.evidence))
+        assert result.failure is not None
+        assert result.deadline == expiry
+
+    with_accounts(tmp_path, test)
+
+
+def test_cdx_13_npm_is_asked_and_shown_only_if_its_version_matters(tmp_path: Path) -> None:
+    async def test(world: World, cpa: FakeCpa) -> None:
+        cpa.accounts = [Account("anna", "plus")]
+        world.fake.documents["/primary/codex-version"] = b'{"x": ' + b"[" * 500_000
+        _ = world.restart()
+        _ = await world.check()
+        # The first pass goes ahead without it (CDX-17), with the version a template needs.
+        _ = await world.ask()
+        assert str(cpa.relayed[0]["url"]).endswith("=1.0.0")
+        status = TestClient(create_app(world.service)).get("/status")
+        assert '"codex-version":{"state":"failing"' in status.text
+        world.configuration += '[codex]\nclient_version = "9.9.9"\n'
+        _ = world.restart()
+        _ = await world.check()
+        _ = await world.ask()
+        assert str(cpa.relayed[1]["url"]).endswith("=9.9.9")
+        assert "codex-version" not in TestClient(create_app(world.service)).get("/status").text
 
     with_accounts(tmp_path, test)
 
