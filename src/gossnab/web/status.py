@@ -55,6 +55,7 @@ def status_handler(service: Service) -> HTTPRouteHandler:
             "sources": {poller.source.name: _source(poller) for poller in pollers},
             "held_sections": _held({} if general is None else general.holds),
             "held_providers": _held({} if metadata is None else metadata.holds),
+            "management": _management(service),
             "added": [] if report is None else added(report),
             "left_out": [] if report is None else left_out(report, automatic),
         }
@@ -79,3 +80,21 @@ def _source(poller: Checked) -> dict[str, object]:
 
 def _held(holds: Mapping[str, Held]) -> dict[str, object]:
     return {name: {"reason": hold.reason, "since": hold.since} for name, hold in holds.items()}
+
+
+def _management(service: Service) -> dict[str, object]:
+    if service.management is None or service.notifier is None:
+        return {"state": "not configured"}
+    trouble, reload = service.management.trouble, service.notifier.result
+    if trouble is not None:
+        state, error = "stopped", trouble.reason
+    elif reload is None:
+        state, error = "pending", None
+    else:
+        state, error = "failing" if reload.problem else "ok", reload.error
+    return {
+        "state": state,
+        "error": error,
+        "last_reload": service.notifier.last_success,
+        "catalogs": {} if reload is None else reload.sources,
+    }

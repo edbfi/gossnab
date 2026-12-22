@@ -534,8 +534,8 @@ Without management access, CPA picks up changes within 3 hours. With it, changes
 - **NTF-1** After the published bytes change, and once the startup reload of `NTF-2` has been attempted, Gossnab sends `POST {cpa}/v8/management/models/refresh`, at most once a minute, with a 120-second deadline.
 - **NTF-2** It also sends one refresh after every Gossnab start (5.2). CPA may have started first and fallen back to its embedded catalog. An unchanged catalog causes no re-registration in CPA **[V]**, so this is cheap.
 - **NTF-3** Success is judged from `catalogs.catalog.refreshed`, and from `catalogs["codex-catalog"].refreshed` as well when the Codex module is active. The HTTP status is not used, because CPA returns 502 if any catalog fails, including ones Gossnab does not serve.
-- **NTF-4** Failures are retried after 1, 2, 5 and then every 15 minutes. Only the newest publication matters; older pending ones are dropped.
-- **NTF-5** The response names each catalog's source. If a catalog checked by `NTF-3` is `skipped`, or its source is an official URL, CPA is not reading from Gossnab. This is reported as `cpa_not_configured` and not retried until the next publication or restart. URLs are stripped of user info and query before being logged or shown.
+- **NTF-4** Failures are retried after 1, 2, 5 and then every 15 minutes. Only the newest publication matters; older pending ones are dropped. A new publication does not wait for the next retry, only for the minute of `NTF-1`, and starts these times again. One that arrives during a reload causes another.
+- **NTF-5** The response names each catalog's source. If a catalog checked by `NTF-3` is `skipped`, or its source is an official URL, CPA is not reading from Gossnab. This is reported as `cpa_not_configured` and not retried until the next publication or restart, unless CPA failed to read the other catalog from Gossnab, which is retried as in `NTF-4`. Only the scheme, host and port of a URL are logged or shown, because even a path may hold a secret. File paths are not shown. CPA's own error texts are not shown either, because they can quote a URL.
 
 ### 9.1 Protecting the management key
 
@@ -543,7 +543,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 
 - **KEY-1** These rules concern the status of CPA's own answer. A 401 inside a proxied answer comes from the provider and only makes that account incomplete. After a 401 from CPA, Gossnab MUST cancel other management calls and make no more until the key changes or it restarts. This applies to reloads and the Codex module together.
 - **KEY-5** All management work goes through one lock: a reload or a Codex pass, never both. A Codex pass starts with the single credentials request, which proves the key before any parallel calls. At most 3 calls can then be in flight, below CPA's limit of 5 even if the key is changed mid-pass.
-- **KEY-2** A 403 usually means that remote access is off or the address is blocked. It is not counted as a failed login **[V]**. Gossnab waits 35 minutes before trying again.
+- **KEY-2** A 403 usually means that remote access is off or the address is blocked. It is not counted as a failed login **[V]**. Gossnab waits 35 minutes before trying again, even if the key changes.
 - **KEY-3** A 404 means the API is unavailable: no management key is set in CPA, Home mode is on, or the version is too old. Gossnab retries hourly.
 - **KEY-4** A key file is reread before each group of calls, so rotation needs no restart. One pass uses one key throughout. While calls are stopped, the file is reread every minute without contacting CPA. A missing, empty or invalid file never leads to a request, because CPA counts a request without a key as a failed login **[V]**.
 
@@ -571,7 +571,7 @@ CPA blocks an IP address for 30 minutes after 5 failed logins without a success 
 { "status": "ok", "general": true, "client": true, "problems": [] }
 ```
 
-`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. A source is stale after 6 hours without a successful check, and models.dev also when one provider has been held that long.
+`status` is `starting` (503) until the general catalog is available, then `ok` or `degraded` (both 200). A degraded service still serves a good catalog, so it must not be restarted by an orchestrator. `problems` holds stable codes such as `official_stale`, `section_held`, `metadata_stale`, `ultra_page_stale`, `storage_failed`, `cpa_key_unusable`, `cpa_auth_rejected`, `cpa_unreachable`, `cpa_not_configured`, `codex_incomplete`, `codex_plan_unknown`, `codex_withheld`, `build_failed` and `task_failing`. `cpa_unreachable` covers every failed reload that is not one of the other three `cpa_` codes, including a 403, a 404 and a catalog that CPA could not read; `/status` gives the reason. A source is stale after 6 hours without a successful check, and models.dev also when one provider has been held that long.
 
 ### 10.2 `/status`
 
@@ -776,6 +776,7 @@ gossnab/
       settings.py       settings types and defaults
       load.py           file, environment, precedence, errors
       urls.py           checks of configured URLs (CFG-5)
+      keys.py           what can be a management key (CFG-4)
     sources/          turning downloaded bytes into checked records
       table.py          the source table (6.1)
       official.py  models_dev.py  ultra_page.py  codex_version.py
@@ -795,13 +796,13 @@ gossnab/
       merge.py          order and merging (7.6)
       report.py         the report behind /status
     net/              outgoing HTTP
-      fetch.py          bounded, conditional requests
+      fetch.py          bounded requests: conditional downloads and calls to CPA
       retry.py          backoff, Retry-After, jitter
     cpa/              CPA's management API
-      client.py         requests and responses (Appendix A)
+      client.py         groups of calls, one at a time (KEY-5, Appendix A)
       key.py            key file and lockout protection (9.1)
       accounts.py       collecting Codex answers (8.3)
-      reload.py         reload requests and results (9)
+      reload.py         one reload and its result (NTF-3, NTF-5)
     storage/          files on disk
       atomic.py         safe writes (STO-3)
       snapshots.py      formats, versions, loading

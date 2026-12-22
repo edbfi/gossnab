@@ -21,18 +21,26 @@ logger = logging.getLogger(__name__)
 
 
 class Builder:
-    def __init__(self, inputs: Callable[[], Inputs], clock: Clock) -> None:
+    def __init__(
+        self, inputs: Callable[[], Inputs], clock: Clock, *, published: Callable[[], None]
+    ) -> None:
         self.publication: Publication = Publication()
         self.report: Report | None = None
         self.failed: bool = False
         self._inputs: Callable[[], Inputs] = inputs
         self._clock: Clock = clock
+        self._published: Callable[[], None] = published
         self._pending: asyncio.Event = asyncio.Event()
         self._deadline: datetime | None = None
 
     def request(self) -> None:
         """Ask for a build because a snapshot changed."""
         self._pending.set()
+
+    @property
+    def pending(self) -> bool:
+        """Whether a snapshot has changed since the last build."""
+        return self._pending.is_set()
 
     async def step(self) -> float:
         """Build once for all changes within 2 seconds, or when a deadline has come."""
@@ -62,6 +70,7 @@ class Builder:
         self._deadline = result.deadline
         if self.publication != previous:
             logger.info("published a new revision")
+            self._published()
         # Cleared last: a build that fails is still wanted.
         self._pending.clear()
 

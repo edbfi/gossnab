@@ -8,9 +8,11 @@ from functools import partial
 lazy from collections.abc import AsyncGenerator
 lazy from datetime import datetime
 
+from gossnab.cpa.client import Management
 from gossnab.net.fetch import open_session
 from gossnab.service.builder import Builder
 from gossnab.service.clock import Clock
+from gossnab.service.notifier import Notifier
 from gossnab.service.sources import Sources, Table
 from gossnab.service.supervisor import Supervisor
 from gossnab.storage.lock import lock_directory
@@ -36,7 +38,21 @@ class Service:
         self.settings: Settings = settings
         self.clock: Clock = clock or Clock()
         self.started_at: datetime = self.clock.now()
-        self.builder: Builder = Builder(lambda: self.sources.inputs(settings), self.clock)
+        self.management: Management | None = (
+            None if settings.cpa is None else Management(settings.cpa, self.clock.monotonic)
+        )
+        self.notifier: Notifier | None = self.management and Notifier(
+            self.management,
+            ready=self._first_polls_published,
+            # With [cpa], the Codex module is active unless it is switched off (8).
+            client_catalog=settings.codex.enabled,
+            clock=self.clock,
+        )
+        self.builder: Builder = Builder(
+            lambda: self.sources.inputs(settings),
+            self.clock,
+            published=self.notifier.published if self.notifier else lambda: None,
+        )
         self.sources: Sources = Sources(
             settings.storage.directory if store else None,
             table=table or Table(),
@@ -87,4 +103,19 @@ class Service:
             sources.ultra.source.name: partial(sources.check_ultra, session),
             "builder": self.builder.step,
         }
+        if self.notifier is not None:
+            steps["reload"] = partial(self.notifier.step, session)
         return [Supervisor(name, step, self.clock) for name, step in steps.items()]
+
+    def _first_polls_published(self) -> bool:
+        """Tell whether every source has been polled and the results are published (5.2)."""
+        sources = self.sources
+        # A poll that ended in an unexpected error has failed too.
+        broken = {task.name for task in self.tasks if task.failing}
+        polled = all(
+            poller.next_check is not None or poller.source.name in broken
+            for poller in (sources.general, sources.client, sources.metadata, sources.ultra)
+            # The Ultra page is not polled before there is an official catalog.
+            if poller is not sources.ultra or sources.general.snapshot is not None
+        )
+        return polled and not self.builder.pending
