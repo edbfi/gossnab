@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+import json
+from datetime import timedelta
+
+import msgspec
+import pytest
+from tests.unit.codex.samples import (
+    NOW,
+    answered,
+    client,
+    collect,
+    failed,
+    relayed,
+    select,
+    slugs,
+    template,
+    without,
+)
+
+from gossnab.codex.evidence import Evidence, live_tiers, read_answer
+from gossnab.codex.templates import Identifiers
+
+HOUR = timedelta(hours=1)
+
+
+def models(evidence: Evidence, section: str = "codex-plus") -> tuple[str, ...] | None:
+    tier = evidence.tiers.get(section)
+    return None if tier is None else tier.models
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"visibility": "hide"},
+        {"visibility": None},
+        {"available_in_plans": ["pro"]},
+        {"available_in_plans": "plus"},
+        {"available_in_plans": None},
+        {"allow_only_codex_cloud_agent_orchestrator": True},
+        {"allow_only_chatgpt_workspace_executor": True},
+        {"allow_only_chatgpt_workspace_executor": "yes"},
+        {"context_window": 3000},
+        {"supported_reasoning_levels": []},
+        *({"slug": slug} for slug in ("GPT-example", "gpt example", "gpt--x", "-gpt", "gpt\n", "")),
+        {"slug": "gpt-official"},
+    ],
+)
+def test_cdx_5_an_account_does_not_confirm(change: dict[str, object]) -> None:
+    evidence = collect(answered("plus", template(**change), "gpt-other"))
+    assert models(evidence) == ("gpt-other",)
+    assert list(evidence.models) == ["gpt-other"]
+
+
+def test_cdx_5_an_account_confirms() -> None:
+    falsy = {
+        "allow_only_codex_cloud_agent_orchestrator": False,
+        "allow_only_chatgpt_workspace_executor": None,
+    }
+    given = template(available_in_plans=[1, " PLUS"], **falsy)
+    assert models(collect(answered("Plus", given))) == ("gpt-example",)
+    # An incomplete template is only withheld by the build (CDX-24).
+    assert models(collect(answered("plus", without("tool_mode")))) == ("gpt-example",)
+
+
+def test_cdx_5_a_repeated_slug_is_confirmed_by_all_its_templates() -> None:
+    assert models(collect(answered("plus", template(), template(visibility="hide")))) == ()
+
+
+def test_example_8_every_account_of_a_tier_must_confirm() -> None:
+    evidence = collect(answered("plus", "gpt-example"), answered("plus"), answered("pro", "gpt-x"))
+    assert (models(evidence), models(evidence, "codex-pro")) == ((), ("gpt-x",))
+
+
+def test_cdx_6_a_tier_without_accounts_has_no_evidence() -> None:
+    first = collect(answered("plus", "gpt-example"), answered("pro", "gpt-example"))
+    second = collect(answered("pro", "gpt-example"), previous=first, now=NOW + HOUR)
+    assert models(first) == ("gpt-example",)
+    assert models(second) is None
+
+
+def test_cdx_7_a_complete_pass_replaces_the_evidence() -> None:
+    first = collect(answered("plus", "gpt-a", "gpt-b"))
+    second = collect(answered("plus", "gpt-c", "gpt-b"), previous=first, now=NOW + HOUR)
+    assert models(second) == ("gpt-b", "gpt-c")
+    assert second.tiers["codex-plus"].completed == NOW + HOUR
+    assert list(second.models) == ["gpt-b", "gpt-c"]
+
+
+def test_cdx_8_an_incomplete_pass_only_takes_away() -> None:
+    first = collect(answered("plus", "gpt-a", "gpt-b"))
+    second = collect(
+        answered("plus", "gpt-b", "gpt-c"), failed("plus"), previous=first, now=NOW + HOUR
+    )
+    assert models(second) == ("gpt-b",)
+    assert second.tiers["codex-plus"].completed == NOW
+    assert models(collect(answered("plus", "gpt-a"), failed("plus"))) is None
+
+
+def test_cdx_9_evidence_expires_after_the_last_complete_pass() -> None:
+    evidence = collect(answered("plus", "gpt-example"))
+    for hours in range(1, 48):
+        now = NOW + hours * HOUR
+        evidence = collect(failed("plus"), previous=evidence, now=now)
+        # Example 10: a restart in between makes no difference.
+        evidence = msgspec.json.decode(msgspec.json.encode(evidence), type=Evidence)
+        assert ("codex-plus" in live_tiers(evidence, now)) == (hours < 24)
+        # Expired evidence is not kept either.
+        assert bool(evidence.models) == (hours < 24)
+
+
+def test_cdx_12_the_newest_pass_that_returned_a_model_decides_for_all_tiers() -> None:
+    first = collect(answered("plus", template(priority=1)), answered("pro", template(priority=1)))
+    second = collect(
+        failed("plus"), answered("pro", template(priority=2)), previous=first, now=NOW + HOUR
+    )
+    assert models(second) == ("gpt-example",)
+    stored = second.models["gpt-example"].template
+    assert stored is not None
+    assert stored["priority"] == 2
+    third = collect(failed("plus"), failed("pro"), previous=second, now=NOW + 2 * HOUR)
+    assert third == second
+
+
+def test_cdx_12_accounts_of_other_tiers_that_do_not_confirm_must_agree_too() -> None:
+    hidden = template(available_in_plans=["plus"], priority=1)
+    evidence = collect(answered("plus", template()), answered("pro", hidden))
+    assert models(evidence, "codex-pro") == ()
+    assert evidence.models["gpt-example"].template is None
+
+
+@pytest.mark.parametrize(
+    ("limits", "expected"),
+    [
+        ([500, 500], 500),
+        ([500, None], 500),
+        ([1000], 1000),
+        ([500, 600], None),
+        ([500, "500"], None),
+        ([1001], None),
+        ([0], None),
+        ([True], None),
+        ([5.0], None),
+        ([[5]], None),
+        ([None], None),
+    ],
+)
+def test_8_5_output_limit(limits: list[object], expected: int | None) -> None:
+    evidence = collect(*(answered("plus", template(max_output_tokens=limit)) for limit in limits))
+    model = evidence.models["gpt-example"]
+    assert model.max_output_tokens == expected
+    # It is no official field, so it stays out of the template.
+    assert model.template is not None
+    assert "max_output_tokens" not in model.template
+
+
+SECRET = Identifiers(["someone@example.com"])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"display_name": "For Someone@Example.com"},
+        # Before the filter, which would have removed it.
+        {"unknown": {"someone@example.com": 1}},
+    ],
+)
+def test_cdx_16_a_model_with_an_identifier_is_withheld_everywhere(
+    change: dict[str, object],
+) -> None:
+    first = collect(answered("plus", "gpt-example"), answered("pro", "gpt-example"))
+    second = collect(
+        failed("plus"),
+        answered("pro", template(**change), "gpt-other"),
+        previous=first,
+        identifiers=SECRET,
+        now=NOW + HOUR,
+    )
+    assert (models(second), models(second, "codex-pro")) == ((), ("gpt-other",))
+    assert second.identifier_found
+    stored = msgspec.json.encode(second).lower()
+    assert b"someone" not in stored
+    assert b"gpt-example" not in stored
+
+
+def test_cdx_16_a_slug_can_be_an_identifier() -> None:
+    evidence = collect(answered("plus", "gpt-someone"), identifiers=Identifiers(["gpt-someone"]))
+    assert (models(evidence), evidence.identifier_found) == ((), True)
+
+
+def test_cdx_16_kept_templates_are_searched_for_new_credentials() -> None:
+    first = collect(answered("plus", template(description="Ask someone@example.com")))
+    second = collect(failed("plus"), previous=first, identifiers=SECRET, now=NOW + HOUR)
+    assert (models(second), second.models, second.identifier_found) == ((), {}, True)
+
+
+def test_cdx_16_models_that_are_not_confirmed_are_not_reported() -> None:
+    hidden = template(visibility="hide", description="someone@example.com")
+    assert not collect(answered("plus", hidden), identifiers=SECRET).identifier_found
+
+
+def test_example_14_a_model_with_an_official_template_is_no_evidence() -> None:
+    official = client(template("gpt-5.5"))
+    evidence = collect(answered("plus", "gpt-5.5"), official=official)
+    assert (models(evidence), slugs(select(evidence, official=official))) == ((), [])
+
+
+def test_cdx_4_an_answer_is_a_list_of_models() -> None:
+    assert read_answer(relayed('{"models": []}')) == {}
+    # One bad record costs only itself (P-3).
+    models = [None, 1, {}, {"slug": 5}, {"slug": "gpt-a"}]
+    assert list(read_answer(relayed(json.dumps({"models": models})))) == ["gpt-a"]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        b"[]",
+        b'{"models": []}',
+        b'{"status_code": "secret-7", "body": "{}"}',
+        b'{"status_code": 200, "body": {"models": []}}',
+        relayed(""),
+        relayed("[]"),
+        relayed("{}"),
+        relayed('{"models": {"secret-7": 1}}'),
+        relayed('{"detail": "secret-7"'),
+        relayed("[" * 200_000),
+    ],
+)
+def test_cdx_4_anything_else_is_an_error_that_quotes_nothing(data: bytes) -> None:
+    with pytest.raises(ValueError, match=r"^the answer is not a list of models\Z"):
+        _ = read_answer(data)
+
+
+@pytest.mark.parametrize("status", [401, 403, 500, 204])
+def test_cdx_4_another_status_makes_an_account_incomplete(status: int) -> None:
+    with pytest.raises(ValueError, match=rf"^the service answered with status {status}\Z"):
+        _ = read_answer(relayed('{"models": []}', status))
+
+
+def test_prv_1_an_outcome_shows_no_content() -> None:
+    outcome = answered("plus", template(description="someone@example.com"))
+    assert "someone" not in repr(outcome)
