@@ -18,6 +18,8 @@ from gossnab.additions.entries import Addition, Official, build_addition
 from gossnab.assembly.build import build
 from gossnab.assembly.report import left_out
 from gossnab.catalog.general import split
+from gossnab.catalog.holds import MAX_REMOVED_CHARS
+from gossnab.catalog.sections import SECTIONS
 from gossnab.cli.check import check
 from gossnab.net.fetch import open_session
 from gossnab.service.problems import current_problems
@@ -56,6 +58,27 @@ def test_an_addition_makes_way_for_the_official_entry(tmp_path: Path) -> None:
         _ = await world.check()
         assert entry(world, "claude", "claude-example-6") == {"id": "claude-example-6"}
         assert reasons(world)["claude", "claude-example-6"] == "official"
+
+    scenario(test, tmp_path)
+
+
+def test_a_new_claude_name_needs_attention_until_added_manually(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents["/primary/metadata"] = metadata(
+            anthropic=[model("nova-7", type="chat"), model("vector", type="embedding")],
+            google=[model("gemini-example-5", type="embedding")],
+        )
+        _ = await world.check()
+        assert reasons(world)["claude", "nova-7"] == "id_pattern"
+        assert reasons(world)["claude", "vector"] == "model_type"
+        assert reasons(world)["gemini", "gemini-example-5"] == "model_type"
+        assert current_problems(world.service) == ["claude_id_pattern"]
+
+        world.configuration = '[[models]]\nsection = "claude"\nid = "nova-7"\nfrom = "anthropic"\n'
+        _ = world.restart()
+        _ = await world.check()
+        assert world.served("claude") == [*OFFICIAL, "nova-7"]
+        assert not current_problems(world.service)
 
     scenario(test, tmp_path)
 
@@ -288,3 +311,94 @@ def test_check_prints_the_result_and_stores_nothing(
     # An invalid record with an old date is no news.
     assert "gemini-old-tts" not in output
     assert "  - gemini-\\x1b[2J\\n+ fake: invalid_record" in output
+
+
+def test_withdrawal_survives_restart_and_applies_only_to_that_section(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        name = "gemini-example-5"
+        dated = f"{name}-20261120"
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, name])
+        _ = await world.check()
+        world.fake.documents["/primary/general"] = general()
+        _ = await world.check()
+        # Public metadata may arrive only after the withdrawal.
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(name), model(dated)])
+        _ = world.restart()
+        world.sources.restore()
+        _ = await world.check()
+        assert world.served("gemini") == OFFICIAL
+        assert world.served("aistudio") == [*OFFICIAL, name]
+        for alias in (name, dated):
+            assert reasons(world)["gemini", alias] == "previously_official"
+
+        world.configuration = f'[[models]]\nsection = "gemini"\nid = "{name}"\nfrom = "google"'
+        _ = world.restart()
+        world.sources.restore()
+        _ = await world.check()
+        assert name in world.served("gemini")
+        world.fake.documents["/primary/general"] = general(gemini=[name])
+        _ = await world.check()
+        assert entry(world, "gemini", name) == {"id": name}
+
+    scenario(test, tmp_path)
+
+
+def test_mirror_losses_wait_for_primary_confirmation_even_after_restart(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        kept, lost = "gemini-kept", "gemini-lost"
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, kept, lost])
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(kept), model(lost)])
+        _ = await world.check()
+        del world.fake.documents["/primary/general"]
+        # Even extreme churn on the mirror must never fill primary withdrawal history.
+        world.fake.documents["/mirror/general"] = general(gemini=["x" * (MAX_REMOVED_CHARS + 1)])
+        for _ in range(3):
+            _ = await world.check()
+        world.fake.documents["/mirror/general"] = general()
+        _ = await world.check()
+        for name in (kept, lost):
+            assert "context_length" in entry(world, "gemini", name)
+
+        _ = world.restart()
+        world.sources.restore()
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, kept])
+        _ = await world.check()
+        assert world.served("gemini") == [*OFFICIAL, kept]
+        assert reasons(world)["gemini", lost] == "previously_official"
+        assert entry(world, "gemini", kept) == {"id": kept}
+
+    scenario(test, tmp_path)
+
+
+def test_primary_history_overflow_pauses_only_that_section_across_restart(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        large = "x" * (MAX_REMOVED_CHARS + 1)
+        world.fake.documents["/primary/general"] = general(gemini=[large])
+        _ = await world.check()
+        world.fake.documents["/primary/general"] = general()
+        _ = await world.check()
+        assert "history_full" in current_problems(world.service)
+
+        _ = world.restart()
+        world.sources.restore()
+        name = "gemini-example"
+        world.fake.documents["/primary/general"] = general(gemini=[large])
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(name)])
+        _ = await world.check()
+        assert reasons(world)["gemini", name] == "history_full"
+        assert name in world.served("aistudio")
+
+    scenario(test, tmp_path)
+
+
+def test_builtin_withdrawal_applies_before_local_history_exists(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        rules = SECTIONS["gemini"].automatic
+        assert rules and rules.previously_official
+        name = next(iter(rules.previously_official))
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(name)])
+        _ = await world.check()
+        assert reasons(world)["gemini", name] == "previously_official"
+        assert name in world.served("aistudio")
+
+    scenario(test, tmp_path)

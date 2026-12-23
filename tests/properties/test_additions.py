@@ -69,6 +69,7 @@ def select(
         official,
         {provider: {record.id: record for record in found} for provider in PROVIDERS},
         dict.fromkeys(PROVIDERS, dict.fromkeys(skipped)),
+        removed={},
         sections=SETTINGS,
         models=models,
         confirmed=set(IDS[::2]),

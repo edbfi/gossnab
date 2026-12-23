@@ -78,6 +78,7 @@ def test_items_are_read(config: Path) -> None:
         section = "vertex"
         id = "gemini-example-5"
         from = "google"
+        web_search = false
         [[models]]
         section = "codex-pro"
         id = "gemini-example-5"
@@ -89,6 +90,7 @@ def test_items_are_read(config: Path) -> None:
     first, second = load_settings({"GOSSNAB_CONFIG": str(config)}).models
     assert (first.section, first.id, first.provider) == ("vertex", "gemini-example-5", "google")
     assert first.entry is None
+    assert first.web_search is False
     entry = second.entry
     assert entry is not None
     assert (entry.context_length, entry.max_completion_tokens, entry.created) == (9, 5, 7)
@@ -96,6 +98,7 @@ def test_items_are_read(config: Path) -> None:
     assert (entry.thinking.levels, entry.thinking.zero_allowed) == (["low"], True)
     assert entry.config is not None
     assert entry.config.override_header == {"X-Example": "1"}
+    assert entry.native_capabilities is not None and entry.native_capabilities.web_search is True
 
 
 @pytest.mark.parametrize(
@@ -107,6 +110,8 @@ def test_items_are_read(config: Path) -> None:
         ("section = 'gemini'\nid = 'x '\nfrom = 'google'", "id"),
         ("section = 'gemini'\nid = 'x'", "from"),
         (f"section = 'gemini'\nid = 'x'\nfrom = 'google'\nentry = {{ {LIMITS} }}", "from"),
+        (f"section = 'gemini'\nid = 'x'\nentry = {{ {LIMITS} }}\nweb_search = false", "web_search"),
+        ("section = 'gemini'\nid = 'x'\nfrom = 'google'\nweb_search = 'true'", "web_search"),
         ("section = 'gemini'\nid = 'x'\nfrom = 'google'\nextra = 1", "extra"),
         ("section = 'gemini'\nid = 'used'\nfrom = 'google'", "id"),
         ("section = 'gemini'\nid = 'x'\nfrom = 'openai'", "from"),

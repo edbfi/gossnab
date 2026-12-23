@@ -27,6 +27,8 @@ class Automatic(Struct, frozen=True, kw_only=True):
     # An ID must match as a whole and contain none of the words between its dashes.
     id_pattern: re.Pattern[str]
     excluded_words: frozenset[str] = frozenset()
+    # Withdrawals known before local tracking began.
+    previously_official: frozenset[str] = frozenset()
     # Google's Ultra page must list the ID, and an empty section stays empty.
     ultra: bool = False
 
@@ -59,6 +61,7 @@ def _google(
     name_prefix: str = "models/",
     donor_thinking: bool = True,
     ultra: bool = False,
+    previously_official: tuple[str, ...] = (),
 ) -> Section:
     return Section(
         automatic=Automatic(
@@ -66,6 +69,7 @@ def _google(
             id_pattern=GOOGLE_ID,
             excluded_words=GOOGLE_EXCLUDED_WORDS,
             ultra=ultra,
+            previously_official=frozenset(previously_official),
         ),
         owned_by="google",
         type=type,
@@ -90,7 +94,10 @@ SECTIONS = {
         type="claude",
         dynamic_allowed=True,
     ),
-    "gemini": _google("google", donors=("aistudio", "vertex")),
+    # router-for-me/models commit 8cb10f6 withdrew this ID from Gemini alone.
+    "gemini": _google(
+        "google", donors=("aistudio", "vertex"), previously_official=("gemini-4-carbon",)
+    ),
     "aistudio": _google("google", donors=("gemini", "vertex")),
     "vertex": _google(
         "google-vertex", donors=("gemini", "aistudio"), name_prefix="", donor_thinking=False

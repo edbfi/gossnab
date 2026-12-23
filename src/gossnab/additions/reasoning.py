@@ -6,6 +6,7 @@ lazy from gossnab.catalog.sections import Section
 lazy from gossnab.sources.models_dev import Record
 
 LEVELS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
+KNOWN_EFFORTS = LEVELS | {"none"}
 
 
 def derive_thinking(section: Section, record: Record) -> Thinking | None:
@@ -13,7 +14,7 @@ def derive_thinking(section: Section, record: Record) -> Thinking | None:
     efforts = record.efforts or ()
     zero_allowed = record.toggle or "none" in efforts
     if not LEVELS.isdisjoint(efforts):
-        kept = LEVELS | {"none"} if section.level_none else LEVELS
+        kept = KNOWN_EFFORTS if section.level_none else LEVELS
         return Thinking(
             levels=[effort for effort in efforts if effort in kept],
             zero_allowed=zero_allowed,

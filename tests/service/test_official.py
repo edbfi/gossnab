@@ -170,7 +170,8 @@ def test_a_write_that_failed_half_way_is_repaired(tmp_path: Path) -> None:
             _ = world.restart()
         _ = await world.check()
         first = world.sources.general.snapshot
-        world.fake.documents["/primary/general"] = general(claude=["new"])
+        # A section without automatic additions has no history, so a revert is byte-for-byte.
+        world.fake.documents["/primary/general"] = general(kimi=["new"])
         _ = await world.check()
         assert current_problems(world.service) == ["storage_failed"]
         world.fake.documents["/primary/general"] = general()

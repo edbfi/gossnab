@@ -132,3 +132,17 @@ def test_unknown_thinking_is_noted(reasoning: bool | None, notes: tuple[str, ...
     assert "thinking" not in fields(addition)
     assert addition.notes == notes
     assert build("gemini", record, aistudio=DONOR).notes == ()
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        structs.replace(RECORD, efforts=("low", "new", "high")),
+        structs.replace(RECORD, unknown_options=("new",)),
+    ],
+)
+def test_partial_thinking_keeps_known_levels_and_reports_the_gap(record: Record) -> None:
+    addition = build("gemini", record)
+    assert fields(addition)["thinking"] == {"levels": ["low", "high"], "zero_allowed": False}
+    assert addition.notes == ("thinking_partial",)
+    assert build("gemini", record, aistudio=DONOR).notes == ()

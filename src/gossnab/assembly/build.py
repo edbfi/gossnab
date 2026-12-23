@@ -100,7 +100,7 @@ def build(inputs: Inputs) -> Build:
 
 def _with_additions(inputs: Inputs, general: GeneralSnapshot, client: bytes | None) -> Build:
     official = general.sections
-    selection = _select(inputs, official)
+    selection = _select(inputs, general)
     codex = select_codex(
         inputs.evidence,
         official,
@@ -145,15 +145,16 @@ def _position(added: tuple[date | None, str, Raw]) -> tuple[date, str]:
     return released or date.max, name
 
 
-def _select(inputs: Inputs, official: Mapping[str, Raw]) -> Selection:
+def _select(inputs: Inputs, general: GeneralSnapshot) -> Selection:
     providers: Mapping[str, Provider] = inputs.metadata.providers if inputs.metadata else {}
     return select_additions(
-        official,
+        general.sections,
         {name: provider.records for name, provider in providers.items()},
         {
             name: {skipped.id: skipped.released for skipped in provider.skipped}
             for name, provider in providers.items()
         },
+        removed=general.removed,
         sections=inputs.sections.automatic,
         models=inputs.models,
         confirmed=None if inputs.confirmation is None else inputs.confirmation.ids,

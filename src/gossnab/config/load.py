@@ -219,6 +219,8 @@ def _model_problem(model: ManualModel, sections: Sections) -> str | None:
     if model.provider is not None and model.provider not in PROVIDERS:
         return f"from: must be one of {', '.join(PROVIDERS)}"
     if model.entry is not None:
+        if model.web_search is not None:
+            return "web_search: use entry.native_capabilities.web_search with entry"
         if model.entry.id is not None:
             return "entry.id: belongs beside entry, not in it"
         for limit in ("context_length", "max_completion_tokens"):

@@ -89,7 +89,11 @@ def test_a_fetch_after_24_hours_ends_the_hold() -> None:
     held = fetch(fetch(None, document()), smaller)
     assert fetch(held, smaller, ALMOST).holds == held.holds
     released = fetch(held, smaller, DAY)
-    assert released == GeneralSnapshot(sections=smaller, holds={}, etag="new")
+    assert not held.removed
+    assert released == GeneralSnapshot(
+        sections=smaller, holds={}, etag="new", removed={"claude": frozenset({"a", "b"})}
+    )
+    assert not fetch(released, document()).removed
 
 
 def test_the_start_does_not_move_and_an_invalid_section_stays_held() -> None:

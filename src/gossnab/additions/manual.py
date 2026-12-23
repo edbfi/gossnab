@@ -8,6 +8,7 @@ from msgspec import structs
 
 from gossnab.additions.admission import is_valid
 from gossnab.additions.entries import Addition, build_addition, encode, fields, outline
+from gossnab.catalog.general import NativeCapabilities
 from gossnab.catalog.sections import SECTIONS
 lazy from gossnab.additions.entries import Official
 lazy from gossnab.config.settings import ManualEntry, ManualModel
@@ -37,7 +38,12 @@ def build_manual(
         return "invalid_record" if model.id in skipped.get(provider, ()) else "not_found"
     if not is_valid(record):
         return "invalid_record"
-    return build_addition(model.section, record, official, origin="manual")
+    capabilities = None
+    if model.web_search is not None:
+        capabilities = NativeCapabilities(web_search=model.web_search)
+    return build_addition(
+        model.section, record, official, origin="manual", native_capabilities=capabilities
+    )
 
 
 def _described(section: str, model: str, entry: ManualEntry) -> Addition:

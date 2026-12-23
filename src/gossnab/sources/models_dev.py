@@ -11,15 +11,18 @@ from msgspec import Meta, Raw, Struct
 from gossnab.catalog.sections import PROVIDERS
 
 # Raise this when the same document would give other records.
-EXTRACTION_VERSION = 1
+EXTRACTION_VERSION = 2
 # Far more than any provider has. It bounds what /status can list.
 MAX_MODELS = 500
 LONGEST_TEXT = 200
+LONGEST_WORD = 50
 
 type Text = Annotated[str, Meta(pattern=r"\S", max_length=LONGEST_TEXT)]
 # CPA trims IDs, so one with spaces around it would be another model than it seems.
 type Id = Annotated[str, Meta(pattern=r"^\S(.*\S)?\Z", max_length=LONGEST_TEXT)]
-type Words = Annotated[tuple[Annotated[str, Meta(max_length=50)], ...], Meta(max_length=20)]
+type Words = Annotated[
+    tuple[Annotated[str, Meta(max_length=LONGEST_WORD)], ...], Meta(max_length=20)
+]
 type Limit = Annotated[int, Meta(gt=0, le=2**63 - 1)]
 type Budget = Annotated[int, Meta(ge=-(2**63), le=2**63 - 1)]
 
@@ -34,8 +37,10 @@ class Record(Struct, frozen=True, kw_only=True):
     output: Limit
     input_modalities: Words
     output_modalities: Words
+    type: Text | None = None
     status: Text | None = None
     reasoning: bool | None = None
+    unknown_options: Words = ()
     # From the option of type "effort", in its order; None if there is no such option.
     efforts: Words | None = None
     toggle: bool = False
@@ -120,6 +125,7 @@ class Model(Struct, frozen=True, kw_only=True):
     release_date: datetime.date
     limit: Limits
     modalities: Modalities
+    type: Text | None = None
     status: Text | None = None
     reasoning: bool | None = None
     reasoning_options: Annotated[list[dict[str, object]], Meta(max_length=20)] | None = None
@@ -203,7 +209,8 @@ def _record(key: str, data: Raw) -> Record:
     efforts = None
     toggle = False
     budget = None
-    for option in _known_options(model.reasoning_options or []):
+    known, unknown = _options(model.reasoning_options or [])
+    for option in known:
         match option:
             case EffortOption(values=values):
                 efforts = values
@@ -221,16 +228,25 @@ def _record(key: str, data: Raw) -> Record:
         output=model.limit.output,
         input_modalities=model.modalities.input,
         output_modalities=model.modalities.output,
+        type=model.type,
         status=model.status,
         reasoning=model.reasoning,
+        unknown_options=unknown,
         efforts=efforts,
         toggle=toggle,
         budget=budget,
     )
 
 
-def _known_options(
+def _options(
     options: list[dict[str, object]],
-) -> list[EffortOption | ToggleOption | BudgetOption]:
-    known = [option for option in options if option.get("type") in OPTIONS]
-    return msgspec.convert(known, list[EffortOption | ToggleOption | BudgetOption])
+) -> tuple[list[EffortOption | ToggleOption | BudgetOption], Words]:
+    known: list[dict[str, object]] = []
+    unknown: list[str] = []
+    for option in options:
+        kind = option.get("type")
+        if kind in OPTIONS:
+            known.append(option)
+        else:
+            unknown.append(kind[:LONGEST_WORD] if isinstance(kind, str) and kind else "?")
+    return msgspec.convert(known, list[EffortOption | ToggleOption | BudgetOption]), tuple(unknown)

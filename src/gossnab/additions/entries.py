@@ -8,14 +8,16 @@ lazy from collections.abc import Mapping
 import msgspec
 from msgspec import Raw, Struct, structs
 
-from gossnab.additions.reasoning import derive_thinking
+from gossnab.additions.reasoning import KNOWN_EFFORTS, derive_thinking
 from gossnab.catalog.general import Entry
 from gossnab.catalog.sections import SECTIONS
 from gossnab.catalog.strict_json import trim
+lazy from gossnab.catalog.general import NativeCapabilities
 lazy from gossnab.sources.models_dev import Record
 
 # The official entries by section and ID.
 type Official = Mapping[str, Mapping[str, Entry]]
+type Note = Literal["thinking_unknown", "thinking_partial"]
 
 
 class Addition(Struct, frozen=True, kw_only=True):
@@ -27,7 +29,7 @@ class Addition(Struct, frozen=True, kw_only=True):
     # The section whose official entry for this model was used.
     donor: str | None = None
     released: date | None = None
-    notes: tuple[Literal["thinking_unknown"], ...] = ()
+    notes: tuple[Note, ...] = ()
 
 
 def official_entries(sections: Mapping[str, Raw]) -> dict[str, dict[str, Entry]]:
@@ -43,16 +45,28 @@ def official_entries(sections: Mapping[str, Raw]) -> dict[str, dict[str, Entry]]
 
 
 def build_addition(
-    name: str, record: Record, official: Official, *, origin: Literal["metadata", "manual"]
+    name: str,
+    record: Record,
+    official: Official,
+    *,
+    origin: Literal["metadata", "manual"],
+    native_capabilities: NativeCapabilities | None = None,
 ) -> Addition:
     """Build the entry for this section, with values from a donor before those of the record."""
     section = SECTIONS[name]
     donor_name = next((donor for donor in section.donors if record.id in official[donor]), None)
     donor = Entry() if donor_name is None else official[donor_name][record.id]
     thinking = donor.thinking if section.donor_thinking else None
+    notes: tuple[Note, ...] = ()
     if thinking is None:
         thinking = derive_thinking(section, record)
-    unknown = thinking is None and record.reasoning is not False
+        unfamiliar = bool(record.unknown_options) or not KNOWN_EFFORTS.issuperset(
+            record.efforts or ()
+        )
+        if thinking is None and (record.reasoning is not False or unfamiliar):
+            notes = ("thinking_unknown",)
+        elif unfamiliar:
+            notes = ("thinking_partial",)
     context = _limit(donor.context_length, donor.inputTokenLimit, record.context)
     output = _limit(donor.max_completion_tokens, donor.outputTokenLimit, record.output)
     entry = structs.replace(
@@ -62,6 +76,7 @@ def build_addition(
         # The two can come from different sources.
         max_completion_tokens=min(output, context),
         thinking=thinking,
+        native_capabilities=native_capabilities,
         supportedInputModalities=_supported(section.input_modalities, donor, record),
     )
     return Addition(
@@ -70,7 +85,7 @@ def build_addition(
         origin=origin,
         donor=donor_name,
         released=record.release_date,
-        notes=("thinking_unknown",) if unknown else (),
+        notes=notes,
     )
 
 
