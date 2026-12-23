@@ -31,6 +31,7 @@ def current_problems(service: Service) -> list[str]:
     everything = [poller for group in pollers.values() for poller in group]
     others = {
         "section_held": snapshot is not None and bool(snapshot.holds),
+        "history_full": snapshot is not None and None in snapshot.removed.values(),
         "claude_id_pattern": _unfamiliar_claude_id(service),
         "storage_failed": any(poller.saver.failed for poller in everything)
         or (service.codex is not None and service.codex.saver.failed),

@@ -339,3 +339,27 @@ def test_withdrawal_survives_restart_and_applies_only_to_that_section(tmp_path: 
         assert entry(world, "gemini", name) == {"id": name}
 
     scenario(test, tmp_path)
+
+
+def test_mirror_losses_wait_for_primary_confirmation_even_after_restart(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        kept, lost = "gemini-kept", "gemini-lost"
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, kept, lost])
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(kept), model(lost)])
+        _ = await world.check()
+        del world.fake.documents["/primary/general"]
+        world.fake.documents["/mirror/general"] = general()
+        for _ in range(4):
+            _ = await world.check()
+        for name in (kept, lost):
+            assert "context_length" in entry(world, "gemini", name)
+
+        _ = world.restart()
+        world.sources.restore()
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, kept])
+        _ = await world.check()
+        assert world.served("gemini") == [*OFFICIAL, kept]
+        assert reasons(world)["gemini", lost] == "previously_official"
+        assert entry(world, "gemini", kept) == {"id": kept}
+
+    scenario(test, tmp_path)

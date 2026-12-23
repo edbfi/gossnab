@@ -13,7 +13,8 @@ from gossnab.catalog.holds import GeneralSnapshot, Rejection, accept
 class GeneralReader:
     """Remembers since when one host's first documents only had empty sections."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, mirror: bool = False) -> None:
+        self._mirror: bool = mirror
         self._empty_since: datetime | None = None
 
     def __call__(
@@ -21,7 +22,9 @@ class GeneralReader:
     ) -> GeneralSnapshot:
         """Return the new snapshot, or raise ValueError with the reason for a rejection."""
         empty_since, self._empty_since = self._empty_since, None
-        result = accept(previous, split(body), etag=etag, now=now, empty_since=empty_since)
+        result = accept(
+            previous, split(body), etag=etag, now=now, empty_since=empty_since, mirror=self._mirror
+        )
         if isinstance(result, Rejection):
             if not result.invalid:
                 self._empty_since = empty_since or now

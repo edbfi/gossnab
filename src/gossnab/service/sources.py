@@ -63,6 +63,7 @@ class Sources:
         self.general: Poller[GeneralSnapshot] = Poller(
             table.general,
             reader=GeneralReader,
+            mirror_reader=GeneralReader(mirror=True),
             save=saving(snapshots.save_general),
             changed=changed,
             clock=clock,

@@ -95,6 +95,8 @@ class ClientModel(msgspec.Struct):
 
 async def models(session: Session, *, capabilities: bool = False) -> bytes:
     result = await list_models(session, CPA, Secret(THROWAWAY), capabilities=capabilities)
+    if result.status >= 500:
+        raise FetchError(f"CPA returned HTTP {result.status}")
     assert result.status == 200, f"CPA model listing failed with HTTP {result.status}"
     return result.body
 

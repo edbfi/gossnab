@@ -38,6 +38,8 @@ class GeneralSnapshot(Struct, frozen=True, kw_only=True):
     # Only IDs missing from their own section. Older snapshots start with no history.
     # None pauses automatic additions for a section whose history no longer fits.
     removed: Mapping[str, frozenset[str] | None] = {}
+    # A lagging mirror can omit new models. Only the primary can confirm a loss.
+    pending: Mapping[str, frozenset[str] | None] = {}
 
     @property
     def validator(self) -> str | None:
@@ -59,6 +61,7 @@ def accept(
     etag: str | None,
     now: datetime,
     empty_since: datetime | None,
+    mirror: bool = False,
 ) -> GeneralSnapshot | Rejection:
     """Judge a newly fetched document. Only one without a predecessor can be rejected.
 
@@ -73,6 +76,7 @@ def accept(
     holds: dict[str, Hold] = {}
     ending: set[str] = set()
     removed = dict(previous.removed)
+    pending = dict(previous.pending)
     for name in sorted(DECODED):
         before = section_ids(previous.sections.get(name))
         try:
@@ -90,15 +94,24 @@ def accept(
             if ids is None or now - since < PATIENCE:
                 continue
             ending.add(name)
-        if name in AUTOMATIC and ids is not None and before != ids:
-            _remember(removed, name, before, ids)
+        if name in AUTOMATIC and ids is not None:
+            if mirror:
+                _remember(pending, name, before, ids)
+            else:
+                unconfirmed = pending.pop(name, frozenset())
+                if unconfirmed is None:
+                    removed[name] = None
+                else:
+                    _remember(removed, name, before | unconfirmed, ids)
 
     lasting = {name: hold for name, hold in holds.items() if name not in ending}
     merged = _merge(previous.sections, sections, lasting)
     if len(assemble(merged)) > MAX_BYTES:
         # Nothing is replaced, so the holds that were about to end stay too.
         return structs.replace(previous, holds=holds)
-    return GeneralSnapshot(sections=merged, holds=lasting, etag=etag, removed=removed)
+    return GeneralSnapshot(
+        sections=merged, holds=lasting, etag=etag, removed=removed, pending=pending
+    )
 
 
 def _remember(

@@ -78,7 +78,7 @@ def admit(
     def reject(record: Record, reason: Reason) -> None:
         rejected.append(Rejection(id=record.id, reason=reason, released=record.release_date))
 
-    withdrawn = rules.previously_official | {_undated(name) for name in removed or ()}
+    withdrawn = {_undated(name) for name in (*rules.previously_official, *(removed or ()))}
     candidates: dict[str, Record] = {}
     for record in records:
         if not is_valid(record):

@@ -19,8 +19,9 @@ def test_replay_distinguishes_rejected_missing_and_untranslated_models() -> None
         {"id": "claude-missing", "created": 1796083200},
     ]
     feed = metadata(anthropic=[model("nova-7"), model("claude-test")])
-    text, holds = report(json.dumps({"claude": claude}).encode(), feed)
+    text, holds = report(json.dumps({"claude": claude, "devin": {}}).encode(), feed)
     assert holds
+    assert "unexpected section or field shape" in text
     assert "`claude` | `3` | `2` | `1`" in text
     assert "`nova-7` | `admission` | `listed` | `id_pattern`" in text
     assert "`claude-missing` | `admission` | `listed` | `missing`" in text

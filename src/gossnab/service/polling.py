@@ -46,6 +46,7 @@ class Poller[S: Snapshot]:
         source: Source,
         *,
         reader: Callable[[], Read[S]],
+        mirror_reader: Read[S] | None = None,
         save: Callable[[S], None],
         changed: Callable[[], None],
         clock: Clock,
@@ -58,7 +59,7 @@ class Poller[S: Snapshot]:
         self.next_check: datetime | None = None
         self.error: str | None = None
         self._read: Read[S] = reader()
-        self._read_mirror: Read[S] = reader()
+        self._read_mirror: Read[S] = mirror_reader or reader()
         self._changed: Callable[[], None] = changed
         self._clock: Clock = clock
         self._failures: int = 0

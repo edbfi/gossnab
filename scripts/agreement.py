@@ -212,13 +212,20 @@ def _drift(
     """Report unknown names, never the contents of arbitrary catalog fields."""
     rows: set[str] = set()
     for name in DECODED.intersection(sections):
-        for entry in msgspec.json.decode(sections[name], type=list[dict[str, Raw]] | None) or []:
-            for field in entry.keys() - Entry.__struct_fields__:
-                rows.add(_row(name, "unknown field", field))
-            for key, shape in NESTED.items():
-                members = msgspec.json.decode(entry.get(key, b"null"), type=dict[str, Raw] | None)
-                for field in (members or {}).keys() - shape.__struct_fields__:
-                    rows.add(_row(name, "unknown field", f"{key}.{field}"))
+        try:
+            for entry in (
+                msgspec.json.decode(sections[name], type=list[dict[str, Raw]] | None) or []
+            ):
+                for field in entry.keys() - Entry.__struct_fields__:
+                    rows.add(_row(name, "unknown field", field))
+                for key, shape in NESTED.items():
+                    members = msgspec.json.decode(
+                        entry.get(key, b"null"), type=dict[str, Raw] | None
+                    )
+                    for field in (members or {}).keys() - shape.__struct_fields__:
+                        rows.add(_row(name, "unknown field", f"{key}.{field}"))
+        except msgspec.DecodeError:
+            rows.add(_row(name, "unexpected section or field shape", None))
     for name, provider in providers.items():
         for record in provider.records.values():
             for option in record.unknown_options:
