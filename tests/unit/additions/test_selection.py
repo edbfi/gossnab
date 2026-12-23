@@ -105,6 +105,18 @@ def test_metadata_for_another_section_skips_the_other_rules() -> None:
     assert selection.additions["vertex"][0].released == old.release_date
 
 
+@pytest.mark.parametrize("support", [True, False])
+def test_manual_web_search_is_specific_to_one_section_and_model(support: bool) -> None:
+    model = manual("gemini")
+    expected = entry(select(model), "gemini")
+    assert "native_capabilities" not in expected
+    override = structs.replace(model, web_search=support)
+    selection = select(override)
+    assert entry(selection, "gemini") == expected | {"native_capabilities": {"web_search": support}}
+    assert "native_capabilities" not in fields(selection.additions["aistudio"][0])
+    assert not select(override, official=general(gemini=[model.id])).additions["gemini"]
+
+
 def test_defaults_and_given_fields() -> None:
     plain = entry(select(manual("codex-pro", "example", entry=DESCRIBED)), "codex-pro")
     assert plain == {

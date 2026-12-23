@@ -22,10 +22,13 @@ VERSION_SUFFIX = re.compile(r"-([0-9]{8}|latest)\Z")
 type Reason = Literal[
     "invalid_record",
     "official",
+    "previously_official",
+    "history_full",
     "excluded",
     "alias",
     "status",
     "release_date",
+    "model_type",
     "modality",
     "id_pattern",
     "not_confirmed",
@@ -58,6 +61,7 @@ def admit(
     skipped: Mapping[str, date | None],
     *,
     official: Collection[str],
+    removed: Collection[str] | None = (),
     settings: AutomaticSection,
     confirmed: Collection[str] | None,
     now: datetime,
@@ -74,6 +78,7 @@ def admit(
     def reject(record: Record, reason: Reason) -> None:
         rejected.append(Rejection(id=record.id, reason=reason, released=record.release_date))
 
+    withdrawn = rules.previously_official | {_undated(name) for name in removed or ()}
     candidates: dict[str, Record] = {}
     for record in records:
         if not is_valid(record):
@@ -82,6 +87,10 @@ def admit(
             reject(record, "official")
         elif not settings.exclude.isdisjoint({record.id, _undated(record.id)}):
             reject(record, "excluded")
+        elif removed is None:
+            reject(record, "history_full")
+        elif _undated(record.id) in withdrawn:
+            reject(record, "previously_official")
         else:
             candidates[record.id] = record
 
@@ -99,6 +108,9 @@ def admit(
             reject(record, "release_date")
             if record.release_date > latest:
                 upcoming.append(record.release_date)
+        elif record.type not in {None, "chat"}:
+            # Some specialized models, including embeddings, also advertise text in and out.
+            reject(record, "model_type")
         elif "text" not in record.input_modalities or record.output_modalities != ("text",):
             reject(record, "modality")
         elif not _matches(rules, record.id):

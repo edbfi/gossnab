@@ -60,6 +60,27 @@ def test_an_addition_makes_way_for_the_official_entry(tmp_path: Path) -> None:
     scenario(test, tmp_path)
 
 
+def test_a_new_claude_name_needs_attention_until_added_manually(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        world.fake.documents["/primary/metadata"] = metadata(
+            anthropic=[model("nova-7", type="chat"), model("vector", type="embedding")],
+            google=[model("gemini-example-5", type="embedding")],
+        )
+        _ = await world.check()
+        assert reasons(world)["claude", "nova-7"] == "id_pattern"
+        assert reasons(world)["claude", "vector"] == "model_type"
+        assert reasons(world)["gemini", "gemini-example-5"] == "model_type"
+        assert current_problems(world.service) == ["claude_id_pattern"]
+
+        world.configuration = '[[models]]\nsection = "claude"\nid = "nova-7"\nfrom = "anthropic"\n'
+        _ = world.restart()
+        _ = await world.check()
+        assert world.served("claude") == [*OFFICIAL, "nova-7"]
+        assert not current_problems(world.service)
+
+    scenario(test, tmp_path)
+
+
 def test_the_ultra_page_decides_for_its_section(tmp_path: Path) -> None:
     async def test(world: World) -> None:
         new = "gemini-example-5"
@@ -288,3 +309,33 @@ def test_check_prints_the_result_and_stores_nothing(
     # An invalid record with an old date is no news.
     assert "gemini-old-tts" not in output
     assert "  - gemini-\\x1b[2J\\n+ fake: invalid_record" in output
+
+
+def test_withdrawal_survives_restart_and_applies_only_to_that_section(tmp_path: Path) -> None:
+    async def test(world: World) -> None:
+        name = "gemini-example-5"
+        dated = f"{name}-20261120"
+        world.fake.documents["/primary/general"] = general(gemini=[*OFFICIAL, name])
+        _ = await world.check()
+        world.fake.documents["/primary/general"] = general()
+        _ = await world.check()
+        # Public metadata may arrive only after the withdrawal.
+        world.fake.documents["/primary/metadata"] = metadata(google=[model(name), model(dated)])
+        _ = world.restart()
+        world.sources.restore()
+        _ = await world.check()
+        assert world.served("gemini") == OFFICIAL
+        assert world.served("aistudio") == [*OFFICIAL, name]
+        for alias in (name, dated):
+            assert reasons(world)["gemini", alias] == "previously_official"
+
+        world.configuration = f'[[models]]\nsection = "gemini"\nid = "{name}"\nfrom = "google"'
+        _ = world.restart()
+        world.sources.restore()
+        _ = await world.check()
+        assert name in world.served("gemini")
+        world.fake.documents["/primary/general"] = general(gemini=[name])
+        _ = await world.check()
+        assert entry(world, "gemini", name) == {"id": name}
+
+    scenario(test, tmp_path)

@@ -40,6 +40,7 @@ def select_additions(
     models: Iterable[ManualModel],
     confirmed: Collection[str] | None,
     now: datetime,
+    removed: Mapping[str, frozenset[str] | None] | None = None,
 ) -> Selection:
     """Select from accepted sections, and from records by provider and ID.
 
@@ -59,6 +60,7 @@ def select_additions(
             records.get(rules.provider, {}).values(),
             skipped.get(rules.provider, {}),
             official=entries[name].keys(),
+            removed=removed.get(name, ()) if removed is not None else (),
             settings=sections[name],
             confirmed=confirmed,
             now=now,

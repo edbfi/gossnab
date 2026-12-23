@@ -3,6 +3,7 @@
 
 from datetime import timedelta
 
+from gossnab.assembly.report import added
 lazy from gossnab.service.lifecycle import Service
 
 STALE_AFTER = timedelta(hours=6)
@@ -30,6 +31,7 @@ def current_problems(service: Service) -> list[str]:
     everything = [poller for group in pollers.values() for poller in group]
     others = {
         "section_held": snapshot is not None and bool(snapshot.holds),
+        "claude_id_pattern": _unfamiliar_claude_id(service),
         "storage_failed": any(poller.saver.failed for poller in everything)
         or (service.codex is not None and service.codex.saver.failed),
         "build_failed": service.builder.failed,
@@ -37,6 +39,18 @@ def current_problems(service: Service) -> list[str]:
     }
     problems += [code for code, applies in others.items() if applies]
     return problems + _management_problems(service) + _codex_problems(service)
+
+
+def _unfamiliar_claude_id(service: Service) -> bool:
+    report = service.builder.report
+    if report is None or report.selection is None:
+        return False
+    rejected = report.selection.rejections.get("claude", ())
+    names = {r.id for r in rejected if r.reason == "id_pattern"}
+    # A verified manual entry can cover the new name.
+    if names:
+        names.difference_update(row.id for row in added(report) if row.section == "claude")
+    return bool(names)
 
 
 def _management_problems(service: Service) -> list[str]:

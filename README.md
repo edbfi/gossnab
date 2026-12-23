@@ -36,7 +36,7 @@ models:
   codex-catalog: http://127.0.0.1:8318/codex_client_models.json
 ```
 
-CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why. `uv run gossnab check` prints the same without starting the service, except for Codex models. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
+CLIProxyAPI reads the catalogs at its start and every three hours. <http://127.0.0.1:8318/status> shows what was added and why. `uv run gossnab check` checks the current public sources without starting the service. It has no local removal history or Codex account data. For Docker, see [gossnab-docker](https://github.com/edbfi/gossnab-docker).
 
 ## How it works
 
@@ -71,6 +71,24 @@ flowchart LR
 - **Official wins.** Once a model's official entry arrives, Gossnab drops its own.
 - **Codex models depend on your plan,** so they are added only if your own accounts have them. This needs a [management key](#with-a-management-key).
 - **Failures are harmless.** If a source is down, Gossnab serves what it had. Added Codex models are withdrawn after a day in which CLIProxyAPI, or an account of that plan that is not paused, gave no valid answer. If Gossnab is down, CLIProxyAPI keeps the catalogs it has.
+
+## When the catalogs disagree
+
+Gossnab remembers which models disappear from each accepted official section. It skips those IDs and their dated or `-latest` aliases in that section (`previously_official` in `/status`). An official return always wins. The history starts with the first saved catalog, including one from a previous version. Gossnab also knows about [an earlier Gemini withdrawal](https://github.com/router-for-me/models/commit/8cb10f661b04706339ed84b76d4e81e84841a885). If a section exceeds 256 Ki characters of removed IDs, automatic additions there stop with `history_full`.
+
+Automatic additions skip explicit non-chat model types. An unexpected Anthropic ID raises `claude_id_pattern`. The notes `thinking_partial` and `thinking_unknown` flag incomplete or missing reasoning settings. The [weekly checks](https://github.com/edbfi/gossnab/actions/workflows/live.yml) hide official entries one at a time to see what Gossnab would add, compare capabilities, and report unfamiliar fields and documented Claude search support. These observations never change served catalogs.
+
+For a model you have verified, you can bypass automatic selection while keeping the limits and reasoning settings derived from metadata. This example uses a fictional ID.
+
+```toml
+[[models]]
+section = "claude"
+id = "nova-example"
+from = "anthropic"
+web_search = true
+```
+
+Set `web_search` to `false` for explicitly unsupported search or omit it for unknown support. With a full `entry`, use `entry.native_capabilities.web_search`. This declares a capability for one model in one section. CPA decides what clients see and which tools it can run.
 
 ## With a management key
 

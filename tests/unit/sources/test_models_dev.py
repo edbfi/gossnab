@@ -115,6 +115,7 @@ def test_rejects_a_document_without_a_usable_provider(body: bytes) -> None:
         {"modalities": {"input": "text", "output": ["text"]}},
         {"modalities": {"input": ["text"] * 21, "output": ["text"]}},
         {"status": 1},
+        {"type": 1},
         {"reasoning": "yes"},
         {"reasoning_options": {}},
         {"reasoning_options": [{"type": "effort"}]},
@@ -164,7 +165,9 @@ def test_reads_every_field() -> None:
         {"type": "toggle"},
         {"type": "budget_tokens", "min": 0, "max": 500},
     ]
-    record = read_one(status="beta", reasoning=False, reasoning_options=options, cost={})
+    record = read_one(
+        type="chat", status="beta", reasoning=False, reasoning_options=options, cost={}
+    )
     assert record == Record(
         id="example-1",
         name="Example",
@@ -173,8 +176,10 @@ def test_reads_every_field() -> None:
         output=1000,
         input_modalities=("text", "image"),
         output_modalities=("text",),
+        type="chat",
         status="beta",
         reasoning=False,
+        unknown_options=("new",),
         efforts=("high", "low"),
         toggle=True,
         budget=(0, 500),

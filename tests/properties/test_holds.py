@@ -49,6 +49,7 @@ def documents(draw: st.DrawFn) -> dict[str, Raw]:
 def test_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
     now = START
     state = GeneralSnapshot(sections=FULL, holds={}, etag="0")
+    seen = {"a"}
     for sections, hours in history:
         now += timedelta(hours=hours)
         before = state
@@ -71,6 +72,10 @@ def test_holds_and_assembly(history: list[tuple[dict[str, Raw], int]]) -> None:
             assert name not in CONSUMED or not emptied or waited >= timedelta(hours=24)
         assert (state.validator is None) == bool(state.holds)
 
+        current = section_ids(state.sections.get("claude"))
+        seen.update(current)
+        assert state.removed.get("claude", frozenset()) == seen - current
+        assert state.removed.keys() <= {"claude"}
         check_sections(state.sections)
         assert list(split(assemble(state.sections)).items()) == list(state.sections.items())
         assert msgspec.json.decode(msgspec.json.encode(state), type=GeneralSnapshot) == state

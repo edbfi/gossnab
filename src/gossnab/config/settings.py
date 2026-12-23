@@ -117,6 +117,8 @@ class ManualModel(Table, frozen=True, kw_only=True):
     id: str
     provider: str | None = field(default=None, name="from")
     entry: ManualEntry | None = None
+    # For models built from public metadata. Omission leaves support unknown.
+    web_search: bool | None = None
 
 
 class Settings(Table, frozen=True, kw_only=True):

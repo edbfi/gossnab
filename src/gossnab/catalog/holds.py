@@ -8,7 +8,7 @@ lazy from collections.abc import Collection, Mapping
 from msgspec import Meta, Raw, Struct, structs
 
 from gossnab.catalog.general import assemble, check_sections, section_ids
-from gossnab.catalog.sections import CONSUMED, DECODED, SAFE_WHEN_EMPTY
+from gossnab.catalog.sections import AUTOMATIC, CONSUMED, DECODED, SAFE_WHEN_EMPTY
 from gossnab.catalog.strict_json import MAX_BYTES
 
 PATIENCE = timedelta(hours=24)
@@ -16,6 +16,8 @@ PATIENCE = timedelta(hours=24)
 SHRINK_MINIMUM = 8
 # A reason can quote an ID, which upstream could make very long.
 LONGEST_REASON = 200
+# Bound persistent history even if a source continually changes IDs.
+MAX_REMOVED_CHARS = 256 * 1024
 
 
 class Hold(Struct, frozen=True, kw_only=True):
@@ -33,6 +35,9 @@ class GeneralSnapshot(Struct, frozen=True, kw_only=True):
     sections: Mapping[str, Raw]
     holds: Mapping[str, Hold]
     etag: str | None
+    # Only IDs missing from their own section. Older snapshots start with no history.
+    # None pauses automatic additions for a section whose history no longer fits.
+    removed: Mapping[str, frozenset[str] | None] = {}
 
     @property
     def validator(self) -> str | None:
@@ -67,28 +72,49 @@ def accept(
 
     holds: dict[str, Hold] = {}
     ending: set[str] = set()
+    removed = dict(previous.removed)
     for name in sorted(DECODED):
+        before = section_ids(previous.sections.get(name))
         try:
             ids = section_ids(sections.get(name))
         except ValueError as error:
-            reason, invalid = f"invalid: {error}"[:LONGEST_REASON], True
+            ids = None
+            reason = f"invalid: {error}"[:LONGEST_REASON]
         else:
-            reason, invalid = _loss(name, section_ids(previous.sections.get(name)), ids), False
-        if reason is None:
-            continue
-        hold = previous.holds.get(name)
-        # Time spent invalid does not count towards accepting a loss.
-        since = now if hold is None or (hold.invalid and not invalid) else hold.since
-        holds[name] = Hold(reason=reason, since=since, invalid=invalid)
-        if not invalid and now - since >= PATIENCE:
+            reason = _loss(name, before, ids)
+        if reason is not None:
+            hold = previous.holds.get(name)
+            # Time spent invalid does not count towards accepting a loss.
+            since = now if hold is None or (hold.invalid and ids is not None) else hold.since
+            holds[name] = Hold(reason=reason, since=since, invalid=ids is None)
+            if ids is None or now - since < PATIENCE:
+                continue
             ending.add(name)
+        if name in AUTOMATIC and ids is not None and before != ids:
+            _remember(removed, name, before, ids)
 
     lasting = {name: hold for name, hold in holds.items() if name not in ending}
     merged = _merge(previous.sections, sections, lasting)
     if len(assemble(merged)) > MAX_BYTES:
         # Nothing is replaced, so the holds that were about to end stay too.
         return structs.replace(previous, holds=holds)
-    return GeneralSnapshot(sections=merged, holds=lasting, etag=etag)
+    return GeneralSnapshot(sections=merged, holds=lasting, etag=etag, removed=removed)
+
+
+def _remember(
+    removed: dict[str, frozenset[str] | None],
+    name: str,
+    before: frozenset[str],
+    ids: frozenset[str],
+) -> None:
+    history = removed.get(name, frozenset())
+    if history is None:
+        return
+    missing = (history | before) - ids
+    if missing:
+        removed[name] = missing if sum(map(len, missing)) <= MAX_REMOVED_CHARS else None
+    else:
+        _ = removed.pop(name, None)
 
 
 def _merge(old: Mapping[str, Raw], new: Mapping[str, Raw], held: Collection[str]) -> dict[str, Raw]:

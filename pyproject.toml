@@ -1,6 +1,6 @@
 [project]
 name = "gossnab"
-version = "0.1.0"
+version = "0.1.1"
 description = "Serves CLIProxyAPI's model catalogs with newly released models added"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
