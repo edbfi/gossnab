@@ -31,6 +31,7 @@ def select(
         split(official or general()),
         {"google": {record.id: record for record in google}},
         {"google": dict.fromkeys(skipped)},
+        removed={},
         sections=DEFAULTS | (sections or {}),
         models=models,
         confirmed=confirmed,

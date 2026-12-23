@@ -25,6 +25,8 @@ def test_replay_distinguishes_rejected_missing_and_untranslated_models() -> None
     assert "`claude` | `3` | `2` | `1`" in text
     assert "`nova-7` | `admission` | `listed` | `id_pattern`" in text
     assert "`claude-missing` | `admission` | `listed` | `missing`" in text
+    assert "zero_allowed" not in text
+    assert "`claude-test` | `dynamic_allowed` | `False` | `True`" in text
     assert "`claude-test` | `web_search` | `False` | absent" in text
     claude[0]["context_length"] = 123
     assert not report(json.dumps({"claude": claude}).encode(), feed)[1]

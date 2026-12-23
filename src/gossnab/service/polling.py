@@ -38,7 +38,7 @@ type Read[S] = Callable[[S | None, bytes, str | None, datetime], S]
 class Poller[S: Snapshot]:
     """Fetches, judges and saves. A `Read` raises ValueError to reject a document.
 
-    `reader` makes one for each host, so that what one host sends does not affect the other.
+    `reader` makes a separate reader for each host unless the mirror has its own override.
     """
 
     def __init__(

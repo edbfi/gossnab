@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Decides which sections of a new general catalog replace the accepted ones."""
+"""Accepts general catalog sections and tracks withdrawals from the primary."""
 
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -38,8 +38,9 @@ class GeneralSnapshot(Struct, frozen=True, kw_only=True):
     # Only IDs missing from their own section. Older snapshots start with no history.
     # None pauses automatic additions for a section whose history no longer fits.
     removed: Mapping[str, frozenset[str] | None] = {}
-    # A lagging mirror can omit new models. Only the primary can confirm a loss.
-    pending: Mapping[str, frozenset[str] | None] = {}
+    # While serving a mirror, compare the next primary to the last accepted primary.
+    # This keeps one set of IDs per section, regardless of churn on the mirror.
+    before_mirror: Mapping[str, frozenset[str]] = {}
 
     @property
     def validator(self) -> str | None:
@@ -71,12 +72,13 @@ def accept(
         may_be_empty = empty_since is not None and now - empty_since >= PATIENCE
         if problem := _first_problem(sections, may_be_empty=may_be_empty):
             return problem
-        return GeneralSnapshot(sections=sections, holds={}, etag=etag)
+        baseline = {name: frozenset[str]() for name in AUTOMATIC} if mirror else {}
+        return GeneralSnapshot(sections=sections, holds={}, etag=etag, before_mirror=baseline)
 
     holds: dict[str, Hold] = {}
     ending: set[str] = set()
     removed = dict(previous.removed)
-    pending = dict(previous.pending)
+    baseline = dict(previous.before_mirror)
     for name in sorted(DECODED):
         before = section_ids(previous.sections.get(name))
         try:
@@ -96,13 +98,9 @@ def accept(
             ending.add(name)
         if name in AUTOMATIC and ids is not None:
             if mirror:
-                _remember(pending, name, before, ids)
+                _ = baseline.setdefault(name, before)
             else:
-                unconfirmed = pending.pop(name, frozenset())
-                if unconfirmed is None:
-                    removed[name] = None
-                else:
-                    _remember(removed, name, before | unconfirmed, ids)
+                _remember(removed, name, baseline.pop(name, before), ids)
 
     lasting = {name: hold for name, hold in holds.items() if name not in ending}
     merged = _merge(previous.sections, sections, lasting)
@@ -110,7 +108,7 @@ def accept(
         # Nothing is replaced, so the holds that were about to end stay too.
         return structs.replace(previous, holds=holds)
     return GeneralSnapshot(
-        sections=merged, holds=lasting, etag=etag, removed=removed, pending=pending
+        sections=merged, holds=lasting, etag=etag, removed=removed, before_mirror=baseline
     )
 
 

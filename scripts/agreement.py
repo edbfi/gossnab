@@ -115,11 +115,14 @@ def _baseline(official: Official, providers: Mapping[str, Provider]) -> tuple[li
 
 
 def _capabilities(entry: Entry) -> dict[str, object]:
-    """Keep the difference between an omitted claim and an explicit false."""
+    """CPA defaults thinking flags to false, while native capabilities are tri-state."""
+    thinking = entry.thinking or Thinking()
     return {
         "context_length": entry.context_length or entry.inputTokenLimit,
         "max_completion_tokens": entry.max_completion_tokens or entry.outputTokenLimit,
-        **fields(entry.thinking or Thinking()),
+        **fields(thinking),
+        "zero_allowed": bool(thinking.zero_allowed),
+        "dynamic_allowed": bool(thinking.dynamic_allowed),
         **fields(entry.native_capabilities or NativeCapabilities()),
         "supports_web_search": entry.supports_web_search,
         "supports_decisions": entry.supports_decisions,
