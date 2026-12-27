@@ -14,24 +14,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions: { contents: read }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - name: Read Python version
-        id: python
-        run: |
-          version="$(cat .python-version)"
-          test -n "$version"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with: { python-version: "${{ steps.python.outputs.version }}" }
-      - run: uv sync --locked
-      - uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
-        with: { extra-args: "--all-files --hook-stage manual" }
-  smoke:
     strategy: { fail-fast: false, matrix: { runner: [ubuntu-24.04, ubuntu-24.04-arm] } }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -39,23 +21,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Read Python version
-        id: python
-        run: |
-          version="$(cat .python-version)"
-          test -n "$version"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with: { python-version: "${{ steps.python.outputs.version }}" }
+        with: { version: latest-known, require-checksums: true }
+      - run: uv python install -- "$(cat .python-version)"
       - run: uv sync --locked
-      # checks already runs the tests on amd64.
+      # The manual hooks include pytest on amd64.
+      - if: matrix.runner == 'ubuntu-24.04'
+        uses: j178/prek-action@a823005f58e444f53aa44082571ac2cc45c38a87 # v3.1.3
+        with: { extra-args: "--all-files --hook-stage manual" }
       - if: matrix.runner == 'ubuntu-24.04-arm'
         run: uv run --locked pytest
       - run: uv build
       - run: uv run --locked python scripts/smoke.py
   ci-ok:
     if: always()
-    needs: [checks, smoke]
+    needs: [checks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -79,16 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Read Python version
-        id: python
-        run: |
-          version="$(cat .python-version)"
-          test -n "$version"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with: { python-version: "${{ steps.python.outputs.version }}" }
+        with: { version: latest-known, require-checksums: true }
+      - run: uv python install -- "$(cat .python-version)"
       # Keep pip-audit until the dependency graph's SBOM lists this project's locked transitive packages.
       - run: |
           requirements="$RUNNER_TEMP/audit-requirements.txt"
           uv export --locked --all-groups --no-emit-project --no-emit-workspace --format requirements-txt --output-file "$requirements"
-          uvx pip-audit --require-hashes --disable-pip -r "$requirements"
+          uvx --python "$(cat .python-version)" pip-audit --require-hashes --disable-pip -r "$requirements"

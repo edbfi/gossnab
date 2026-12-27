@@ -76,7 +76,7 @@ repos:
         always_run: true
       - id: basedpyright
         name: Python types
-        entry: uvx basedpyright@latest
+        entry: uvx --python 3.15 basedpyright@latest
         language: system
         pass_filenames: false
         always_run: true
