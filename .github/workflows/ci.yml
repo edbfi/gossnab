@@ -66,4 +66,4 @@ jobs:
       - run: |
           requirements="$RUNNER_TEMP/audit-requirements.txt"
           uv export --locked --all-groups --no-emit-project --no-emit-workspace --format requirements-txt --output-file "$requirements"
-          uvx --python "$(cat .python-version)" pip-audit --require-hashes --disable-pip -r "$requirements"
+          uvx --managed-python --python "$(cat .python-version)" pip-audit --require-hashes --disable-pip -r "$requirements"
